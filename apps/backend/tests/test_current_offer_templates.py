@@ -12,7 +12,12 @@ from wef_backend.features.ingestion.application.parse_quality import (
     ParseClassification,
     classify_parse,
 )
-from wef_backend.features.ingestion.domain import ExtractionWarningCode, IntegerRange
+from wef_backend.features.ingestion.domain import (
+    CandidateReason,
+    DecimalRange,
+    ExtractionWarningCode,
+    IntegerRange,
+)
 from wef_backend.features.ingestion.domain.geocoding import (
     normalize_geocode_query,
     normalize_location_display_name,
@@ -34,6 +39,148 @@ HOUSE = """🏡 Дом на продажу | 145 м² | 5 комнат | Miejsco
 • Цена дома: 1 450 000 zł
 • Цена за м²: 10 000 zł
 """
+COMPACT = """📍 Nowa Osada, ul. Przykładowa
+📐 96,5м² • 3 комнаты
+💵 Цена: 820 000 zł
+"""
+
+
+def test_locality_pin_completes_an_evidenced_offer_without_a_sale_heading() -> None:
+    result = extract_listing(_message(COMPACT))
+    listing = result.listing
+    assert listing is not None
+    marker = next(s for s in result.decision.signals if s.reason is CandidateReason.LOCATION_MARKER)
+    assert marker.provenance.spans[0].extract(COMPACT) == COMPACT.splitlines()[0]
+    assert listing.location is not None
+    assert listing.location.value == "Nowa Osada, ul. Przykładowa"
+    assert listing.apartment_price is not None
+    assert listing.apartment_price.value.amount.lower == 820000
+    assert listing.area_sqm is not None
+    assert listing.area_sqm.value.lower == Decimal("96.5")
+    assert listing.area_sqm.provenance.spans[0].extract(COMPACT) == "96,5"
+    assert listing.rooms is not None
+    assert listing.rooms.value == IntegerRange(3, 3)
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        ("📐", ""),
+        ("📍", ""),
+        ("3 комнаты", ""),
+        ("3 комнаты", "23 комнаты"),
+        ("Nowa Osada", "close to shops"),
+        ("820 000 zł", "4 500 zł"),
+        ("820 000 zł", "019 000 zł"),
+        ("820 000 zł", "820 000 zł/m²"),
+        ("💵 Цена", "Parking price"),
+        ("💵", "Аренда\n💵"),
+        ("💵", "Wynajem\n💵"),
+        ("💵", "Ремонт квартир\n💵"),
+        ("💵", "Usługi\n💵"),
+        ("💵", "Parking na sprzedaż\n💵"),
+    ],
+)
+def test_weak_pin_evidence_does_not_create_offers(original: str, replacement: str) -> None:
+    assert extract_listing(_message(COMPACT.replace(original, replacement))).listing is None
+
+
+@pytest.mark.parametrize(
+    ("measurement", "lower", "upper"),
+    [
+        ("45m²", "45", "45"),
+        ("38,65м2", "38.65", "38.65"),
+        ("31.2\u201342.7m2", "31.2", "42.7"),
+        ("56,25кв. м", "56.25", "56.25"),
+    ],
+)
+def test_compact_area_keeps_decimal_range_and_original_span(
+    measurement: str, lower: str, upper: str
+) -> None:
+    source = f"For sale: Apartment\nArea: {measurement}"
+    listing = extract_listing(_message(source)).listing
+    assert listing is not None
+    assert listing.area_sqm is not None
+    assert listing.area_sqm.value == DecimalRange(Decimal(lower), Decimal(upper))
+    assert listing.area_sqm.provenance.spans[0].extract(source) == measurement
+
+
+@pytest.mark.parametrize(
+    ("quote", "currency"),
+    [
+        ("850 000zł", "PLN"),
+        ("850 000ЗЛОТЫХ", "PLN"),  # noqa: RUF001 - uppercase Cyrillic currency
+        ("850000pln", "PLN"),
+        ("850 000€", "EUR"),
+        ("850 000$", "USD"),
+    ],
+)
+def test_compact_price_keeps_the_entire_amount(quote: str, currency: str) -> None:
+    source = f"For sale: Apartment\nPrice: {quote}"
+    listing = extract_listing(_message(source)).listing
+    assert listing is not None
+    assert listing.apartment_price is not None
+    assert listing.apartment_price.value.amount.lower == 850000
+    assert listing.apartment_price.value.currency == currency
+    assert listing.apartment_price.provenance.spans[0].extract(source) == quote
+
+
+def test_compact_storage_and_unit_rates_cannot_become_property_totals() -> None:
+    source = """For sale: Apartment
+Price: 12 000zł/m²
+Кладовая 3м²: 25 000PLN"""
+    listing = extract_listing(_message(source)).listing
+    assert listing is not None
+    assert listing.apartment_price is None
+    assert listing.area_sqm is None
+    assert listing.storage_price is not None
+    assert listing.storage_price.value.amount.lower == 25000
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        "📍 Nowa Osada, ul. Przykładowa 45",
+        "📍\u00a0Локация\r\nNowa Osada, ul. Przykładowa 45.",  # noqa: RUF001
+        "📍\u200bЛокація:\n• Nowa Osada, ul. Przykładowa 45",  # noqa: RUF001
+    ],
+)
+def test_pin_preserves_explicit_town_street_and_house_number(pin: str) -> None:
+    source = f"For sale: House\n{pin}"
+    listing = extract_listing(_message(source)).listing
+    assert listing is not None
+    assert listing.location is not None
+    address = listing.location.value
+    assert address == "Nowa Osada, ul. Przykładowa 45"
+    assert listing.location.provenance.spans[0].extract(source) == address
+    query = normalize_geocode_query(normalize_location_display_name(address))
+    assert query.address is not None
+    assert query.address.city == "Nowa Osada"
+    assert query.address.street == "ul. Przykładowa"
+    assert query.address.house_number == "45"
+
+
+def test_pin_stops_at_inline_measurement_before_testing_district() -> None:
+    source = "For sale: Apartment\n📍 Wola 📐 49m²"
+    listing = extract_listing(_message(source)).listing
+    assert listing is not None
+    assert listing.location is not None
+    assert listing.district is not None
+    assert listing.location.value == listing.district.value == "Wola"
+    assert listing.location.provenance.spans[0].extract(source) == "Wola"
+
+
+@pytest.mark.parametrize("prefix", ["📍 Локация:", "📍"])
+def test_pin_header_leaves_independent_pins_and_conflicts_intact(prefix: str) -> None:
+    source = f"For sale: Apartment\n{prefix}\n  📍 ul. Testowa 8, Wola"
+    listing = extract_listing(_message(source)).listing
+    assert listing is not None
+    assert listing.location is not None
+    assert listing.location.value == "ul. Testowa 8, Wola"
+    result = extract_listing(_message(source + "\n📍 Nowa Osada, ul. Inna 9"))
+    assert result.listing is not None
+    assert result.listing.location is None
+    assert any(w.field_name == "location" for w in result.warnings)
 
 
 def test_current_apartment_creates_candidate_and_separate_evidenced_prices() -> None:
@@ -314,6 +461,12 @@ def test_older_location_formats_preserve_address_evidence(
         "📍   ",
         "📍\n🛋 Rooms: 2",
         "Apartment | ,| ",
+        "Apartment | | 📐 45m²",
+        "📍 Локация\nShops near ul. Przykładowa 45",
+        "📍 Локация:\nWarszawa has an excellent transit system",
+        "📍 Локация:\n\nul. Przykładowa 45",
+        "📍 Локация:\nPrice: 800000 PLN\nul. Przykładowa 45",
+        "📍 Nowa Osada, ul. Przykładowa 45 near shops",
     ],
 )
 def test_older_location_templates_do_not_consume_other_sections_or_marketing(block: str) -> None:
