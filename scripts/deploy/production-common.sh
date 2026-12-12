@@ -157,11 +157,11 @@ reconnect_shared_edge_upstreams() {
 
 bring_up_application_services() {
   if shared_edge_attachment_enabled; then
-    production_compose up --detach --wait api web edge media-edge || return "$?"
+    production_compose up --detach --wait "$@" api web edge media-edge || return "$?"
   else
-    production_compose up --detach --wait api web edge || return "$?"
+    production_compose up --detach --wait "$@" api web edge || return "$?"
   fi
-  production_compose up --detach telegram-worker || return "$?"
+  production_compose up --detach "$@" telegram-worker || return "$?"
   reconnect_shared_edge_upstreams
 }
 

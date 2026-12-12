@@ -150,6 +150,7 @@ def assert_local_media_boundary(model: dict[str, Any]) -> None:
         name: {volume["target"]: volume for volume in service.get("volumes", [])}
         for name, service in services.items()
     }
+    assert "/var/lib/postgresql" in mounts["db"]
     assert mounts["api"]["/app/media/public"]["read_only"] is True
     assert mounts["edge"]["/srv/media"]["read_only"] is True
     assert mounts["importer"]["/source"]["read_only"] is True
@@ -192,7 +193,16 @@ def assert_topology(model: dict[str, Any]) -> None:  # noqa: PLR0915
     assert permissions["profiles"] == ["operator"]
     assert permissions["user"] == "0:0"
     assert permissions["entrypoint"] == ["chown"]
-    assert permissions["command"] == ["999:999", "/var/lib/postgresql/data"]
+    assert permissions["command"] == ["999:999", "/var/lib/postgresql"]
+    # Compose versions differ on serializing a false create_host_path in JSON.
+    explicit_bind = "target: /var/lib/postgresql\n        bind:\n          create_host_path: false"
+    assert COMPOSE_FILE.read_text(encoding="utf-8").count(explicit_bind) == 2
+    for service in (permissions, services["db"]):
+        (storage,) = service["volumes"]
+        assert storage["type"] == "bind"
+        assert storage["source"] == str(WEF_ROOT / "postgres")
+        assert storage["target"] == "/var/lib/postgresql"
+        assert storage["bind"].get("create_host_path", False) is False
     assert permissions["cap_drop"] == ["ALL"]
     assert set(permissions["cap_add"]) == {"CHOWN", "DAC_OVERRIDE"}
     assert permissions["network_mode"] == "none"

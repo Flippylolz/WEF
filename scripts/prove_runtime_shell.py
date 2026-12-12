@@ -366,6 +366,13 @@ class ShellTests(unittest.TestCase):
         self.assertTrue(
             any(str(overlay) in row and row[-1] == "media-edge" for row in self.commands())
         )
+        self.common(body + " --no-deps", [self.release, self.config])
+        self.assertTrue(
+            any(
+                row[-5:] == ["--no-deps", "api", "web", "edge", "media-edge"]
+                for row in self.commands()
+            )
+        )
         packaged = self.release / "scripts/deploy/reconnect-wef-upstreams.sh"
         packaged.parent.mkdir(parents=True)
         proof.write_executable(packaged, '#!/bin/sh\nprintf "packaged reconnect\\n"\n')
@@ -557,7 +564,28 @@ class ShellTests(unittest.TestCase):
             self.assertEqual(
                 json.loads((self.root / "state/current.json").read_text())["release_sha"], self.sha
             )
-        self.run_shell(DEPLOY / "rollback.sh", [self.root, self.root / "state/previous.json"])
+        rollback = [self.root, self.root / "state/previous.json"]
+        self.run_shell(
+            DEPLOY / "rollback.sh",
+            rollback,
+            expected=9,
+            changes={"FAKE_DOCKER_FAIL": "start --wait db"},
+        )
+        self.assertEqual(self.commands()[-1][-3:], ["start", "--wait", "db"])
+        before = len(self.commands())
+        self.run_shell(DEPLOY / "rollback.sh", rollback)
+        commands = self.commands()[before:]
+        self.assertEqual(
+            [row[row.index("start") :] for row in commands if "start" in row],
+            [["start", "--wait", "db"]],
+        )
+        self.assertEqual(
+            [row[row.index("up") :] for row in commands if "up" in row],
+            [
+                ["up", "--detach", "--wait", "--no-deps", "api", "web", "edge"],
+                ["up", "--detach", "--no-deps", "telegram-worker"],
+            ],
+        )
         self.assertEqual(
             json.loads((self.root / "state/current.json").read_text())["release_sha"], self.sha
         )

@@ -107,6 +107,10 @@ Persistent paths:
 
 Application containers must not rely on writable container layers. Writable temporary paths use explicit temporary filesystems or project-owned volumes. Do not add explicit generic `container_name` values; Compose's `wef-production` prefix prevents collisions.
 
+For a PostgreSQL major upgrade, follow the [operator cutover and recovery
+procedure](POSTGRESQL_18.md) before activating the changed database image.
+Preserve the old cluster and validate the logical restore on a fresh bind root.
+
 Before the first PostGIS start, a profile-gated one-shot service changes only the precreated WEF PostgreSQL bind root to the pinned image's UID/GID `999:999`. It runs with no network, a read-only root filesystem, and only `CHOWN`/`DAC_OVERRIDE`; this avoids sudo or broad host permissions. Inventory accepts the PostgreSQL root as either the inactive `nuc` owner or active UID 999 and rejects other WEF path ownership. The Caddy rollback edge runs as host UID/GID `1000:1000` on unprivileged internal port 8080, drops all default capabilities, and adds back only `NET_BIND_SERVICE` because the pinned binary carries that file capability; its WEF-owned data bind remains writable without another root initializer. Shared Nginx/Certbot owns the public boundary independently.
 
 ## Routing and TLS
@@ -308,8 +312,11 @@ Application rollback:
 
 1. Select `previous_release`.
 2. Verify its images still exist locally or in GHCR.
-3. Apply the previous Compose release manifest.
-4. Restart web/API/worker as needed.
+3. Start the existing database container with `docker compose start --wait db`.
+   If it cannot start, stop rollback and investigate the database.
+4. Restore the previous application services and worker with `up --no-deps`.
+   Both commands must leave the database container in place because the previous
+   release may pin an older PostgreSQL major version.
 5. Verify the same health suite.
 6. Record the failed and restored releases in mode-0600 `last-failure.json`, including only candidate/restored SHA, reason, and UTC timestamp.
 
