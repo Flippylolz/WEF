@@ -38,6 +38,7 @@ from wef_backend.features.ingestion.infrastructure.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
     from uuid import UUID
 
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -65,6 +66,18 @@ def collapse_source_revisions(rows: list[dict[str, Any]]) -> list[dict[str, Any]
         seen_messages.add(message_id)
         collapsed.append(row)
     return collapsed
+
+
+def _distinct_gallery_items(items: Iterable[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """Keep the first complete copy of an identical photo in this offer."""
+    seen: set[tuple[UUID, str, str]] = set()
+    for item in sorted(items, key=lambda value: value["position"]):
+        if item["media_type"] == "image" and item["thumbnail_url"] and item["content_url"]:
+            key = (item["original_id"], item["thumbnail_url"], item["content_url"])
+            if key in seen:
+                continue
+            seen.add(key)
+        yield item
 
 
 class SQLAlchemyOfferDetailAdapter(OfferDetailQueryPort):
@@ -242,6 +255,7 @@ class SQLAlchemyOfferDetailAdapter(OfferDetailQueryPort):
             select(
                 OfferMediaRow.position,
                 MediaAssetRow.id,
+                MediaAssetRow.stored_object_id.label("original_id"),
                 MediaAssetRow.media_type,
                 MediaAssetRow.mime_type,
                 MediaAssetRow.width,
@@ -277,6 +291,7 @@ class SQLAlchemyOfferDetailAdapter(OfferDetailQueryPort):
                 {
                     "position": row.position,
                     "media_asset_id": row.id,
+                    "original_id": row.original_id,
                     "media_type": row.media_type,
                     "mime_type": row.mime_type,
                     "width": row.width,
@@ -305,7 +320,7 @@ class SQLAlchemyOfferDetailAdapter(OfferDetailQueryPort):
                 thumbnail_url=item["thumbnail_url"],
                 content_url=item["content_url"],
             )
-            for item in sorted(grouped.values(), key=lambda value: value["position"])
+            for item in _distinct_gallery_items(grouped.values())
         )
 
     @staticmethod

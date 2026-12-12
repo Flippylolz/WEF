@@ -30,13 +30,14 @@ FIXTURES_COMPOSE_FILE = REPOSITORY_ROOT / "infra" / "compose.shared-edge-fixture
 PRODUCTION_COMPOSE_FILE = REPOSITORY_ROOT / "infra" / "compose.production.yaml"
 NGINX_TEMPLATES_DIR = REPOSITORY_ROOT / "infra" / "nginx"
 NGINX_IMAGE = (
-    "nginx:1.31.7-alpine@sha256:892bb2152464f0c5d8972593a5f5afaf8054552580b699d95f8ff4af08c2d33d"
+    "nginx:1.31.9-alpine@sha256:fb4658584bd9a916ffb6f6e365f97c25cfdb2923801f551ea08356e695f14ff7"
 )
 CERTBOT_IMAGE = (
-    "certbot/certbot:v5.8.0@sha256:f70ad0adbb7e117f0fe42a63c553f28ea451edabc0148757b6efcd9735acaa20"
+    "certbot/certbot:v5.10.0@sha256:"
+    "c5698da859429ccee0fcc299a8000368198222d1f9e789ab6e388b491e8ce06d"
 )
 FIXTURE_IMAGE = (
-    "python:3.14-alpine@sha256:f6a589d43c42b9e7f7dc67a12d37132491f362859a5d750607710cc56da3bc72"
+    "python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd"
 )
 PEBBLE_IMAGE = (
     "ghcr.io/letsencrypt/pebble:latest@sha256:ddf230642b1a584f519f32e347de1b0"
