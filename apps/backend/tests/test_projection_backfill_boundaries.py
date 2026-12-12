@@ -70,6 +70,7 @@ async def test_media_projection_groups_public_variants_in_stable_asset_order() -
     rows = [
         SimpleNamespace(
             id=identity,
+            original_id=identity,
             position=position,
             media_type="image",
             mime_type="image/jpeg",
@@ -93,6 +94,46 @@ async def test_media_projection_groups_public_variants_in_stable_asset_order() -
     assert result[1].thumbnail_url is None
     assert result[2].thumbnail_url == "/media/v1/public_derivative/ab/cd/thumb.webp"
     assert result[2].content_url == "/media/v1/public_derivative/ab/cd/content.jpg"
+
+
+async def test_gallery_collapses_only_exact_complete_photo_copies() -> None:
+    original = uuid4()
+    rows = []
+    for position, (kind, stored, thumb, content) in enumerate(
+        [
+            ("image", original, "a.webp", "a.jpg"),
+            ("image", uuid4(), "a.webp", "a.jpg"),
+            ("image", original, "a.webp", "a.jpg"),
+            ("image", original, "b.webp", "a.jpg"),
+            ("image", original, "a.webp", "b.jpg"),
+            ("image", original, "a.webp", None),
+            ("image", original, "a.webp", None),
+            ("video", original, "a.webp", "a.jpg"),
+            ("video", original, "a.webp", "a.jpg"),
+        ]
+    ):
+        asset = uuid4()
+        for variant, key in (("thumbnail_webp_v1", thumb), ("thumbnail_jpeg_v1", content)):
+            rows.append(
+                SimpleNamespace(
+                    id=asset,
+                    original_id=stored,
+                    position=position,
+                    media_type=kind,
+                    mime_type="image/jpeg" if kind == "image" else "video/mp4",
+                    width=40,
+                    height=80,
+                    duration_seconds=None,
+                    variant=variant,
+                    storage_key=key,
+                )
+            )
+    rows.reverse()
+    session = MagicMock(execute=AsyncMock(return_value=MagicMock(all=MagicMock(return_value=rows))))
+    result = await SQLAlchemyOfferDetailAdapter(MagicMock())._load_media(session, uuid4())  # noqa: SLF001 - SQL row projection
+    assert [item.position for item in result] == [0, 1, 3, 4, 5, 6, 7, 8]
+    assert result[0].media_asset_id == rows[-1].id
+    assert str(original) not in repr(result)
 
 
 def test_field_confidence_ignores_absent_scores_and_sorts_public_indicators() -> None:

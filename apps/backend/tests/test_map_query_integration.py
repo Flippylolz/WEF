@@ -26,6 +26,7 @@ from wef_backend.features.catalog.application import (
 )
 from wef_backend.features.catalog.application.m1_fixture import m1_fixture
 from wef_backend.features.catalog.application.quick_filters import apply_quick_filter
+from wef_backend.features.catalog.application.unmapped_listings import BrowseUnmappedListings
 from wef_backend.features.catalog.domain import (
     FilterablePropertyType,
     LocationReviewStatus,
@@ -52,6 +53,63 @@ pytestmark = pytest.mark.skipif(
 )
 
 WARSAW = BoundingBox.parse("20.7,52.0,21.4,52.4")
+
+
+async def test_starting_price_matches_at_quote_without_inventing_a_ceiling() -> None:
+    """A known start participates in map, list, drawer and facet queries."""
+    assert TEST_DATABASE_URL is not None
+    settings = Settings(
+        env="test", database_url=TEST_DATABASE_URL, alembic_config=Path("alembic.ini")
+    )
+    await asyncio.to_thread(alembic_command.upgrade, alembic_config(settings), "head")
+    database = create_database_resources(TEST_DATABASE_URL)
+    seed = SeedM1Catalog(SQLAlchemyCatalogSeedAdapter(database.session_factory), environment="test")
+    locations, offers = m1_fixture()
+    await seed(locations, offers)
+    development = offers[0]
+    start = 160_000_000
+    exact = MapFilters(bbox=WARSAW, price_min=start, price_max=start)
+    query = QueryMapLocations(SQLAlchemyMapQueryAdapter(database.session_factory))
+    browse = SQLAlchemyCatalogBrowseAdapter(database.session_factory)
+    try:
+        async with database.session_factory.begin() as session:
+            await session.execute(
+                update(OfferRow)
+                .where(OfferRow.id == development.id)
+                .values(price_min_minor=start, price_max_minor=None)
+            )
+        assert (await QueryFacets(browse)()).price_max_minor == start
+        (pin,) = (await query(exact)).records
+        assert pin.id == development.location_id
+        assert pin.matching_offer_count == 1
+        assert pin.price_min_minor == start
+        assert pin.price_max_minor is None
+        page = await BrowseViewportListings(browse)(filters=exact, cursor=None, limit=10)
+        drawer = await BrowseLocationOffers(browse)(
+            location_id=pin.id, filters=exact, include_non_matching=False, cursor=None, limit=10
+        )
+        assert page.matching_count == drawer.matching_count == 1
+        assert page.items[0].id == drawer.items[0].id == development.id
+        assert page.items[0].price_max_minor is None
+        assert drawer.items[0].price_max_minor is None
+        assert (await query(MapFilters(bbox=WARSAW, price_min=start - 1))).records == (pin,)
+        assert not (await query(MapFilters(bbox=WARSAW, price_min=start + 1))).records
+        below = MapFilters(bbox=WARSAW, price_min=start - 2, price_max=start - 1)
+        assert not (await query(below)).records
+
+        async with database.session_factory.begin() as session:
+            await session.execute(
+                update(LocationRow)
+                .where(LocationRow.id == pin.id)
+                .values(point=None, review_status=LocationReviewStatus.UNGEOCODED.value)
+            )
+        unmapped = await BrowseUnmappedListings(browse)(filters=exact, cursor=None, limit=10)
+        assert unmapped.mapped_matching_count == 0
+        assert unmapped.matching_count == 1
+        assert unmapped.items[0].id == development.id
+    finally:
+        await seed(locations, offers)
+        await database.engine.dispose()
 
 
 async def test_rolling_window_agrees_across_map_counts_and_listing_pages() -> None:
