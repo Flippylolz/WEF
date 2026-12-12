@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, case, func, or_, select, true
+from sqlalchemy import and_, case, func, literal_column, or_, select, true
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from wef_backend.features.catalog.application import (
@@ -17,7 +17,10 @@ from wef_backend.features.catalog.application.location_accuracy import POINT_PRE
 from wef_backend.features.catalog.domain import LocationReviewStatus, OfferVisibility
 from wef_backend.features.catalog.infrastructure.models import LocationRow, OfferRow
 from wef_backend.features.catalog.infrastructure.repost_groups import repost_groups
-from wef_backend.features.ingestion.domain.geocoding import district_match_values
+from wef_backend.features.ingestion.domain.geocoding import (
+    canonical_warsaw_district,
+    district_match_values,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy import CTE
@@ -28,6 +31,20 @@ if TYPE_CHECKING:
 def highest_advertised_price() -> ColumnElement[int | None]:
     """Use the quoted start when no upper price was advertised."""
     return func.coalesce(OfferRow.price_max_minor, OfferRow.price_min_minor)
+
+
+def _district_condition(districts: tuple[str, ...]) -> ColumnElement[bool]:
+    """Match the canonical facet and statistics labels while keeping unknowns exact."""
+    reviewed = {
+        spelling.casefold()
+        for district in districts
+        if canonical_warsaw_district(district) is not None
+        for spelling in district_match_values(district)
+    }
+    # PostgreSQL expects the normalization form as a keyword, not a string.
+    normalized = func.normalize(LocationRow.district, literal_column("NFKC"))
+    folded = func.lower(func.btrim(func.regexp_replace(normalized, r"\s+", " ", "g")))
+    return or_(LocationRow.district.in_(districts), folded.in_(sorted(reviewed)))
 
 
 def representative_offers(*conditions: ColumnElement[bool], matches: ColumnElement[bool]) -> CTE:
@@ -195,15 +212,7 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
                 ),
             )
         if filters.districts:
-            conditions.append(
-                LocationRow.district.in_(
-                    tuple(
-                        spelling
-                        for item in filters.districts
-                        for spelling in district_match_values(item)
-                    ),
-                ),
-            )
+            conditions.append(_district_condition(filters.districts))
         if filters.market_types:
             conditions.append(
                 OfferRow.market_type.in_(tuple(item.value for item in filters.market_types)),

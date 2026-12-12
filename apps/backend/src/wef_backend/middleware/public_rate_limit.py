@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 _PUBLIC_READ_LIMITS: tuple[tuple[str, int, int], ...] = (
     ("/api/v1/map/locations", 120, 60),
     ("/api/v1/filter-facets", 60, 60),
+    ("/api/v1/statistics", 60, 60),
     ("/api/v1/quick-filters", 60, 60),
     ("/api/v1/locations/", 90, 60),
     ("/api/v1/offers/", 90, 60),

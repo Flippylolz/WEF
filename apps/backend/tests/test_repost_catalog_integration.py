@@ -25,12 +25,16 @@ from wef_backend.features.catalog.application import (
     QueryFacets,
     QueryMapLocations,
 )
+from wef_backend.features.catalog.application.statistics import QueryStatistics
 from wef_backend.features.catalog.application.unmapped_listings import BrowseUnmappedListings
 from wef_backend.features.catalog.infrastructure import (
     LocationRow,
     SQLAlchemyCatalogBrowseAdapter,
     SQLAlchemyMapQueryAdapter,
     SQLAlchemyOfferDetailAdapter,
+)
+from wef_backend.features.catalog.infrastructure.statistics_adapter import (
+    SQLAlchemyStatisticsAdapter,
 )
 
 if TYPE_CHECKING:
@@ -135,6 +139,86 @@ async def test_map_and_viewport_count_groups_before_pagination(catalog: _Catalog
     (item,) = earlier.items
     assert (item.id, item.published_at) == (catalog.first, FIRST)
     assert earlier.next_cursor is None
+
+
+async def test_statistics_counts_the_latest_matching_month_without_a_viewport(
+    catalog: _Catalog,
+) -> None:
+    query = QueryStatistics(SQLAlchemyStatisticsAdapter(catalog.sessions))
+    async with catalog.sessions.begin() as session:
+        await session.execute(
+            update(LocationRow).where(LocationRow.id == catalog.location_id).values(district="wola")
+        )
+        await add_repost(
+            session, location_id=catalog.location_id, published_at=datetime(2026, 3, 1, tzinfo=UTC)
+        )
+    outside = BoundingBox.parse("20.5,51.8,20.6,51.9")
+    current = await query(MapFilters(bbox=outside, districts=("Wola",)))
+    assert current.total_count == current.sqm_count == 2
+    assert current.median_price_minor == 15_000_000
+    assert current.median_sqm_price_minor == 333_333
+    assert [(row.month, row.count) for row in current.monthly] == [
+        ("2026-01", 1),
+        ("2026-02", 0),
+        ("2026-03", 1),
+    ]
+    (district,) = current.districts
+    assert (district.district, district.count) == ("Wola", 2)
+
+    historical = await query(HISTORICAL)
+    assert historical.total_count == 1
+    assert historical.median_price_minor == 10_000_000
+    (month,) = historical.monthly
+    assert month.month == "2026-01"
+    assert (await query(MapFilters(bbox=WARSAW, districts=("Mokotów",)))).total_count == 0
+
+
+async def test_statistics_district_drilldown_matches_displayed_counts_and_map(
+    catalog: _Catalog,
+) -> None:
+    statistics = QueryStatistics(SQLAlchemyStatisticsAdapter(catalog.sessions))
+    pins = QueryMapLocations(SQLAlchemyMapQueryAdapter(catalog.sessions))
+    location = update(LocationRow).where(LocationRow.id == catalog.location_id)
+    for stored, name in (
+        ("  PRAGA\u00a0  POŁUDNIE\t", "Praga-Południe"),
+        ("MOKOTO\u0301W", "Mokotów"),
+    ):
+        async with catalog.sessions.begin() as session:
+            await session.execute(location.values(district=stored))
+        (row,) = (await statistics(ALL)).districts
+        assert row.district == name
+        selected = MapFilters(bbox=WARSAW, districts=(name,))
+        (pin,) = (await pins(selected)).records
+        assert row.count == 2
+        assert (await statistics(selected)).total_count == pin.matching_offer_count == row.count
+
+    async with catalog.sessions.begin() as session:
+        await session.execute(location.values(district="Unreviewed"))
+    assert (await statistics(MapFilters(bbox=WARSAW, districts=("Unreviewed",)))).total_count == 2
+    assert (await statistics(MapFilters(bbox=WARSAW, districts=("unreviewed",)))).total_count == 0
+
+
+async def test_statistics_includes_uncertain_locations_but_only_public_in_scope_offers(
+    catalog: _Catalog,
+) -> None:
+    query = QueryStatistics(SQLAlchemyStatisticsAdapter(catalog.sessions))
+    location = update(LocationRow).where(LocationRow.id == catalog.location_id)
+    async with catalog.sessions.begin() as session:
+        await session.execute(location.values(review_status="needs_review", point=None))
+        await add_repost(
+            session,
+            location_id=catalog.location_id,
+            published_at=FIRST,
+            visibility="needs_review",
+        )
+    # Four public posts remain separate once the building is no longer verified.
+    assert (await query(ALL)).total_count == 4
+    filtered = await query(MapFilters(bbox=WARSAW, price_max=10_000_000, rooms=(2,)))
+    assert filtered.total_count == 2
+    assert filtered.median_price_minor == 10_000_000
+    async with catalog.sessions.begin() as session:
+        await session.execute(location.values(out_of_scope=True))
+    assert (await query(ALL)).total_count == 0
 
 
 async def test_location_paginates_matches_before_newer_nonmatches(catalog: _Catalog) -> None:

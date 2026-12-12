@@ -155,3 +155,26 @@ Filter semantics:
   and offer details use the same backend-owned value and filter semantics.
 - Filter state is encoded as repeated `property_type` URL parameters and survives
   reload, sharing, and browser back/forward navigation.
+
+### P-011: Offer statistics
+
+This owner-requested extension uses the existing public catalog and filter
+semantics from P-003 and P-010. It follows the [statistics contract](../contracts/HTTP_API.md#get-apiv1statistics).
+
+- Visitors can open `/statistics` from the map without signing in. The page
+  carries the current filters in its URL. The return link restores the map
+  viewport and applies the latest filters. Changing zoom never changes a
+  catalog-wide statistic.
+- Visitors can narrow the results with the shared filter form or by selecting
+  a district, remove one filter, clear all, and revisit selections with
+  browser history. All figures reflect the same selection.
+- Show offer count, median asking price, median price per square metre and
+  median area. Show each median's sample size. Ranges and starting prices can
+  match filters but cannot supply an exact price.
+- Compare monthly counts and prices, browse earlier months and compare
+  district and room distributions. Show the middle 50% of asking prices
+  when at least four exact quotes match. Label values in text, including missing
+  data. Highlight unique leaders only where there is a comparison.
+- Preserve access to filters and the map during loading, empty and error
+  states. Offer a retry on failure. Charts and controls work by keyboard and
+  on narrow screens. Explain the limits of dated asking prices.

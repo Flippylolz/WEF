@@ -39,7 +39,6 @@ The public MVP does not require an account for browsing. In-house registration i
 - Saved searches and Telegram notifications.
 - Polish, Russian, Ukrainian, and English interface localization.
 - Draw-on-map and commute-time filters.
-- Price-per-square-metre analytics.
 - Lead workflows beyond the basic audited contact reveal.
 - Public data freshness and ingestion-status indicators.
 
@@ -48,3 +47,5 @@ The public MVP does not require an account for browsing. In-house registration i
 - Authenticated location favorites with an account toolbar and favorites panel (E10).
 - Server-defined quick-filter presets that reuse canonical map filter semantics (E11).
 - Catalog query indexes selected from measured query plans (E12).
+- [Offer statistics](EXPERIENCE.md#p-011-offer-statistics) with catalog filters,
+  monthly activity, asking prices per square metre and comparisons across districts and layouts.

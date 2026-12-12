@@ -1,6 +1,6 @@
 import createClient from "openapi-fetch";
 
-import type { operations, paths } from "@/generated/api";
+import type { components, operations, paths } from "@/generated/api";
 import { DEFAULT_BBOX, type MapLocationQuery } from "@/lib/map-search-params";
 
 export { DEFAULT_BBOX } from "@/lib/map-search-params";
@@ -8,6 +8,7 @@ export type { MapLocationQuery } from "@/lib/map-search-params";
 
 export type FilterFacets =
   paths["/api/v1/filter-facets"]["get"]["responses"][200]["content"]["application/json"];
+export type Statistics = components["schemas"]["StatisticsResponse"];
 export type QuickFilterList =
   paths["/api/v1/quick-filters"]["get"]["responses"][200]["content"]["application/json"];
 export type QuickFilterPreset = QuickFilterList["items"][number];
@@ -118,6 +119,31 @@ export async function fetchFacets(
       },
     );
     if (!response.ok || error !== undefined || data === undefined) {
+      return { state: "error" };
+    }
+    return { state: "ready", data };
+  } catch {
+    return { state: "error" };
+  }
+}
+
+export async function fetchStatistics(
+  query: MapLocationQuery,
+  options: RequestOptions = {},
+): Promise<ApiResult<Statistics>> {
+  // Keep the map viewport in the shareable URL, outside the citywide query.
+  const filters: Partial<MapLocationQuery> = { ...query };
+  delete filters.bbox;
+  try {
+    const { data, error, response } = await client(options.fetcher).GET(
+      "/api/v1/statistics",
+      {
+        params: { query: filters },
+        cache: "no-store",
+        ...(options.signal ? { signal: options.signal } : {}),
+      },
+    );
+    if (!response.ok || error !== undefined || data == null) {
       return { state: "error" };
     }
     return { state: "ready", data };

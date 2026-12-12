@@ -171,6 +171,6 @@ export function useMapNavigation() {
   };
 }
 
-function href(pathname: string, search: string) {
+export function href(pathname: string, search: string) {
   return search ? `${pathname}?${search}` : pathname;
 }

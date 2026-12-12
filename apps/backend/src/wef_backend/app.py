@@ -48,6 +48,7 @@ def _configure_services(app: FastAPI, services: AppServices) -> None:
     app.state.list_estates = services.list_estates
     app.state.query_map = services.query_map
     app.state.query_facets = services.query_facets
+    app.state.query_statistics = services.query_statistics
     app.state.browse_location_offers = services.browse_location_offers
     app.state.browse_viewport_listings = services.browse_viewport_listings
     app.state.browse_unmapped_listings = services.browse_unmapped_listings

@@ -178,7 +178,7 @@ export function MapFilterControls({
             <Checkbox
               key={district}
               checked={draft.districts.includes(district)}
-              label={formatOption(district)}
+              label={formatDistrict(district)}
               onChange={() =>
                 setDraft((current) => ({
                   ...current,
@@ -372,7 +372,7 @@ function dateTimeValue(value: string, endOfDay: boolean) {
   return `${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`;
 }
 
-function formatOption(value: string) {
+export function formatDistrict(value: string) {
   // Unicode-aware capitalization: ASCII \b mangles Polish diacritics
   // (Mokotów became MokotóW).
   return value

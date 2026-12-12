@@ -1851,6 +1851,366 @@
         "title": "SourceHistoryEntryResponse",
         "type": "object"
       },
+      "StatisticsDistrict": {
+        "additionalProperties": false,
+        "description": "Volume and comparable unit prices, retaining an unknown district group.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "District"
+          },
+          "median_sqm_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Sqm Price Minor"
+          },
+          "sqm_count": {
+            "title": "Sqm Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "district",
+          "count",
+          "median_sqm_price_minor",
+          "sqm_count"
+        ],
+        "title": "StatisticsDistrict",
+        "type": "object"
+      },
+      "StatisticsInsights": {
+        "additionalProperties": false,
+        "description": "Price quartiles and unique leaders among comparable categories.",
+        "properties": {
+          "leading_district": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leading District"
+          },
+          "leading_district_share_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leading District Share Pct"
+          },
+          "most_common_rooms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Most Common Rooms"
+          },
+          "most_common_rooms_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Most Common Rooms Count"
+          },
+          "peak_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Month"
+          },
+          "peak_month_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Month Count"
+          },
+          "price_p25_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price P25 Minor"
+          },
+          "price_p75_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price P75 Minor"
+          }
+        },
+        "required": [
+          "leading_district",
+          "leading_district_share_pct",
+          "peak_month",
+          "peak_month_count",
+          "most_common_rooms",
+          "most_common_rooms_count",
+          "price_p25_minor",
+          "price_p75_minor"
+        ],
+        "title": "StatisticsInsights",
+        "type": "object"
+      },
+      "StatisticsMonth": {
+        "additionalProperties": false,
+        "description": "Card volume and comparable unit prices for one UTC publication month.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "median_sqm_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Sqm Price Minor"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "sqm_count": {
+            "title": "Sqm Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "count",
+          "median_sqm_price_minor",
+          "sqm_count"
+        ],
+        "title": "StatisticsMonth",
+        "type": "object"
+      },
+      "StatisticsResponse": {
+        "additionalProperties": false,
+        "description": "All visible matching cards, with separate samples for each PLN measure.",
+        "properties": {
+          "area_count": {
+            "title": "Area Count",
+            "type": "integer"
+          },
+          "districts": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsDistrict"
+            },
+            "title": "Districts",
+            "type": "array"
+          },
+          "insights": {
+            "$ref": "#/components/schemas/StatisticsInsights"
+          },
+          "median_area_sqm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Area Sqm"
+          },
+          "median_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Price Minor"
+          },
+          "median_sqm_price_minor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Sqm Price Minor"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsMonth"
+            },
+            "title": "Monthly",
+            "type": "array"
+          },
+          "price_count": {
+            "title": "Price Count",
+            "type": "integer"
+          },
+          "rooms": {
+            "items": {
+              "$ref": "#/components/schemas/StatisticsRooms"
+            },
+            "title": "Rooms",
+            "type": "array"
+          },
+          "sqm_count": {
+            "title": "Sqm Count",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_count",
+          "price_count",
+          "median_price_minor",
+          "sqm_count",
+          "median_sqm_price_minor",
+          "area_count",
+          "median_area_sqm",
+          "monthly",
+          "districts",
+          "rooms",
+          "insights"
+        ],
+        "title": "StatisticsResponse",
+        "type": "object"
+      },
+      "StatisticsRooms": {
+        "additionalProperties": false,
+        "description": "Unit room count or a separate bucket for cards without an exact count.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "rooms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rooms"
+          }
+        },
+        "required": [
+          "rooms",
+          "count"
+        ],
+        "title": "StatisticsRooms",
+        "type": "object"
+      },
+      "ThrottleProblemResponse": {
+        "additionalProperties": false,
+        "description": "Stable throttle envelope without client identity reflection.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "instance": {
+            "title": "Instance",
+            "type": "string"
+          },
+          "kind": {
+            "const": "rate_limited",
+            "default": "rate_limited",
+            "title": "Kind",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "request_id",
+          "detail",
+          "instance"
+        ],
+        "title": "ThrottleProblemResponse",
+        "type": "object"
+      },
       "UnmappedListingItemResponse": {
         "additionalProperties": false,
         "description": "Visible dated offer with no fabricated public point geometry.",
@@ -4220,6 +4580,249 @@
         "summary": "List server-defined quick filter presets",
         "tags": [
           "filters"
+        ]
+      }
+    },
+    "/api/v1/statistics": {
+      "get": {
+        "description": "Include uncertain locations and count each verified repost group once.",
+        "operationId": "queryStatistics",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "price_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Price Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "price_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000000000,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Price Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "area_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "maximum": 100000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "area_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "maximum": 100000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Area Max"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rooms",
+            "required": false,
+            "schema": {
+              "items": {
+                "maximum": 20,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "maxItems": 10,
+              "title": "Rooms",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "district",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "title": "District",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "market_type",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/MarketType"
+              },
+              "maxItems": 5,
+              "title": "Market Type",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "content_type",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/ContentType"
+              },
+              "maxItems": 5,
+              "title": "Content Type",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "property_type",
+            "required": false,
+            "schema": {
+              "items": {
+                "$ref": "#/components/schemas/FilterablePropertyType"
+              },
+              "maxItems": 5,
+              "title": "Property Type",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "published_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Published From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "published_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Published To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quick_filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quick Filter"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatisticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemResponse"
+                }
+              }
+            },
+            "description": "The catalog filters are invalid."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThrottleProblemResponse"
+                }
+              }
+            },
+            "description": "Too many requests."
+          }
+        },
+        "summary": "Summarize matching public offer cards across the catalog",
+        "tags": [
+          "listings"
         ]
       }
     },

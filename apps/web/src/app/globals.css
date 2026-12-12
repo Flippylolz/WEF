@@ -133,6 +133,42 @@ p {
   flex: 1 1 auto;
 }
 
+.statistics-link {
+  display: inline-flex;
+  min-height: 2.4rem;
+  min-width: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.statistics-link svg {
+  color: var(--accent);
+}
+
+.statistics-link:hover {
+  text-decoration: underline;
+}
+
+.statistics-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 31rem) {
+  .statistics-link span {
+    display: none;
+  }
+
+  .app-bar {
+    column-gap: 0.3rem;
+  }
+}
+
 .filters-toggle {
   display: inline-flex;
   align-items: center;

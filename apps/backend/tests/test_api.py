@@ -14,6 +14,7 @@ from tests.fakes import (
     FakeEstateQuery,
     FakeMapQuery,
     FakeOfferDetailQuery,
+    FakeStatisticsQuery,
     always_ready,
     build_admin_service,
     build_contact_service,
@@ -43,6 +44,7 @@ from wef_backend.features.catalog.application.offer_detail import (
     LocationSummaryDTO,
     OfferDetailRecord,
 )
+from wef_backend.features.catalog.application.statistics import QueryStatistics
 from wef_backend.features.catalog.application.unmapped_listings import BrowseUnmappedListings
 from wef_backend.features.catalog.domain import ContentType, MarketType, PropertyType
 from wef_backend.features.estates.application import EstateRecord, ListEstates
@@ -61,6 +63,7 @@ def create_test_app(
     services = AppServices(
         list_estates=ListEstates(FakeEstateQuery(records=())),
         query_map=QueryMapLocations(FakeMapQuery()),
+        query_statistics=QueryStatistics(FakeStatisticsQuery()),
         query_facets=QueryFacets(browse),
         browse_location_offers=BrowseLocationOffers(browse),
         browse_viewport_listings=BrowseViewportListings(browse),

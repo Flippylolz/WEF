@@ -6,13 +6,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Header, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from wef_backend.errors import (
     NotFoundProblemResponse,
     ProblemResponse,
     QueryValidationError,
     ResourceNotFoundError,
+    ThrottleProblemResponse,
 )
 from wef_backend.features.catalog.application.browse_catalog import CursorError
 from wef_backend.features.catalog.application.map_query import (
@@ -35,6 +36,7 @@ from wef_backend.features.catalog.interface.presenter import (
     LocationOfferPageResponse,
     OfferDetailResponse,
     QuickFilterListResponse,
+    StatisticsResponse,
     UnmappedListingPageResponse,
     ViewportListingPageResponse,
     present_facets,
@@ -42,6 +44,7 @@ from wef_backend.features.catalog.interface.presenter import (
     present_location_offer_page,
     present_offer_detail,
     present_quick_filters,
+    present_statistics,
     present_unmapped_listing_page,
     present_viewport_listing_page,
 )
@@ -59,12 +62,11 @@ QuickFilterValue = Annotated[
 ]
 
 
-class MapQueryParams(BaseModel):
-    """Strict transport syntax for the M1 map filter set."""
+class _CatalogQueryParams(BaseModel):
+    """Non-spatial filters shared by the catalog and its statistics."""
 
     model_config = ConfigDict(extra="forbid")
 
-    bbox: str = Field(min_length=7, max_length=100)
     price_min: int | None = Field(default=None, ge=0, le=10_000_000_00)
     price_max: int | None = Field(default=None, ge=0, le=10_000_000_00)
     area_min: Decimal | None = Field(default=None, gt=0, le=100_000)
@@ -78,11 +80,11 @@ class MapQueryParams(BaseModel):
     published_to: datetime | None = None
     quick_filter: QuickFilterValue | None = None
 
-    def to_filters(self, *, now: datetime | None = None) -> MapFilters:
+    def _filters(self, bbox: str, now: datetime | None) -> MapFilters:
         """Translate validated HTTP syntax to the application DTO."""
         try:
             filters = MapFilters(
-                bbox=BoundingBox.parse(self.bbox),
+                bbox=BoundingBox.parse(bbox),
                 price_min=self.price_min,
                 price_max=self.price_max,
                 area_min=self.area_min,
@@ -102,6 +104,31 @@ class MapQueryParams(BaseModel):
             )
         except MapFilterError as error:
             raise QueryValidationError(str(error)) from error
+
+
+class _ViewportParams(BaseModel):
+    """Keep the viewport first in the existing endpoint contracts."""
+
+    bbox: str = Field(min_length=7, max_length=100)
+
+
+class MapQueryParams(_CatalogQueryParams, _ViewportParams):
+    """Strict transport syntax for the map filter set."""
+
+    def to_filters(self, *, now: datetime | None = None) -> MapFilters:
+        """Validate the requested viewport alongside offer filters."""
+        return self._filters(self.bbox, now)
+
+
+class StatisticsQueryParams(_CatalogQueryParams):
+    """Strict non-spatial filters with explicit publication time zones."""
+
+    published_from: Annotated[datetime, AwareDatetime] | None = None
+    published_to: Annotated[datetime, AwareDatetime] | None = None
+
+    def to_filters(self) -> MapFilters:
+        """Supply the shared DTO's extent internally, without scoping statistics to it."""
+        return self._filters("20.7,52.0,21.4,52.4", None)
 
 
 class LocationOfferQueryParams(MapQueryParams):
@@ -204,6 +231,25 @@ async def get_filter_facets(request: Request, response: Response) -> FilterFacet
     """Return canonical options and visible dataset bounds."""
     response.headers["Cache-Control"] = "public, max-age=60"
     return present_facets(await request.app.state.query_facets())
+
+
+@listings_router.get(
+    "/statistics",
+    operation_id="queryStatistics",
+    summary="Summarize matching public offer cards across the catalog",
+    responses={
+        422: {"model": ProblemResponse, "description": "The catalog filters are invalid."},
+        429: {"model": ThrottleProblemResponse, "description": "Too many requests."},
+    },
+)
+async def query_statistics(
+    request: Request,
+    response: Response,
+    query: Annotated[StatisticsQueryParams, Query()],
+) -> StatisticsResponse:
+    """Include uncertain locations and count each verified repost group once."""
+    response.headers["Cache-Control"] = "public, max-age=30"
+    return present_statistics(await request.app.state.query_statistics(query.to_filters()))
 
 
 @locations_router.get(

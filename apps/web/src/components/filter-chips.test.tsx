@@ -44,6 +44,20 @@ function renderChips(
 describe("AppliedFilterChips", () => {
   afterEach(cleanup);
 
+  it("preserves Polish district names and the UTC day used by the chart", () => {
+    renderChips({
+      state: {
+        ...DEFAULT_MAP_SEARCH_STATE,
+        districts: ["Mokotów", "Śródmieście"],
+        publishedTo: "2026-03-31T23:59:59.999Z",
+      },
+    });
+    expect(screen.getByText("Mokotów, Śródmieście")).toBeVisible();
+    expect(
+      screen.getByText("chip.publicationTo[to=31 Mar 2026]"),
+    ).toBeVisible();
+  });
+
   it("renders no applied chips and no count for the default state", () => {
     renderChips({});
     expect(countAppliedGroups(DEFAULT_MAP_SEARCH_STATE)).toBe(0);

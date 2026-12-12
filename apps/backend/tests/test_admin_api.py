@@ -20,6 +20,7 @@ from tests.fakes import (
     FakeOwnerAiListingPersistence,
     FakeParseIssueStore,
     FakePlaceAiReviewStore,
+    FakeStatisticsQuery,
     always_ready,
     build_admin_service,
     build_contact_service,
@@ -39,6 +40,7 @@ from wef_backend.features.catalog.application import (
     QueryFacets,
     QueryMapLocations,
 )
+from wef_backend.features.catalog.application.statistics import QueryStatistics
 from wef_backend.features.catalog.application.unmapped_listings import BrowseUnmappedListings
 from wef_backend.features.estates.application import ListEstates
 from wef_backend.features.identity.domain.model import UserRole
@@ -63,6 +65,7 @@ async def admin_client(
     services = AppServices(
         list_estates=ListEstates(FakeEstateQuery(records=())),
         query_map=QueryMapLocations(FakeMapQuery()),
+        query_statistics=QueryStatistics(FakeStatisticsQuery()),
         query_facets=QueryFacets(FakeCatalogBrowse(facets=empty_facet_snapshot())),
         browse_location_offers=BrowseLocationOffers(
             FakeCatalogBrowse(facets=empty_facet_snapshot()),

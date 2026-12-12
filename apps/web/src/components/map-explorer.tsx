@@ -13,7 +13,10 @@ import { ListingCard } from "@/components/listing-card";
 import { LiveAnnouncement } from "@/components/live-announcement";
 import { UserToolbar, type AuthOpener } from "@/components/user-toolbar";
 import { useExplorerAccount } from "@/components/explorer/use-explorer-account";
-import { useMapNavigation } from "@/components/explorer/use-map-navigation";
+import {
+  href,
+  useMapNavigation,
+} from "@/components/explorer/use-map-navigation";
 import { useMapCatalog } from "@/components/explorer/use-map-catalog";
 import { useMapSelection } from "@/components/explorer/use-map-selection";
 import { OfferPanel, type OfferState } from "@/components/explorer/offer-panel";
@@ -220,6 +223,25 @@ export function MapExplorer() {
             <span className="filters-toggle-count">{appliedFilterCount}</span>
           ) : null}
         </button>
+        <a
+          href={href("/statistics", canonicalSearch)}
+          className="statistics-link"
+          aria-label={t("statistics")}
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M3 16h14M5 12V8m5 4V3m5 9V6" />
+          </svg>
+          <span>{t("statistics")}</span>
+        </a>
         <span className="app-bar-spacer" />
         <UserToolbar
           onSelectFavorite={selectLocation}

@@ -96,6 +96,7 @@ from wef_backend.features.catalog.application import (
     OfferDetailRecord,
     ViewportListingSnapshot,
 )
+from wef_backend.features.catalog.application.statistics import StatisticsCard
 from wef_backend.features.contacts.application.reveal import (
     ContactCipher,
     ContactCryptoUnavailableError,
@@ -162,6 +163,18 @@ class FakeMapQuery:
     async def query_map(self, _: MapFilters) -> MapQuerySnapshot:
         """Return deterministic grouped records without a database."""
         return MapQuerySnapshot(records=self.records, data_version=None)
+
+
+@dataclass(slots=True)
+class FakeStatisticsQuery:
+    """Capture normalized filters and supply synthetic cards without a database."""
+
+    cards: tuple[StatisticsCard, ...] = ()
+    filters: MapFilters | None = None
+
+    async def query_statistics(self, filters: MapFilters) -> tuple[StatisticsCard, ...]:
+        self.filters = filters
+        return self.cards
 
 
 @dataclass(frozen=True, slots=True)

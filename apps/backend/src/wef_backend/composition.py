@@ -67,11 +67,15 @@ from wef_backend.features.catalog.application import (
     QueryFacets,
     QueryMapLocations,
 )
+from wef_backend.features.catalog.application.statistics import QueryStatistics
 from wef_backend.features.catalog.application.unmapped_listings import BrowseUnmappedListings
 from wef_backend.features.catalog.infrastructure import (
     SQLAlchemyCatalogBrowseAdapter,
     SQLAlchemyMapQueryAdapter,
     SQLAlchemyOfferDetailAdapter,
+)
+from wef_backend.features.catalog.infrastructure.statistics_adapter import (
+    SQLAlchemyStatisticsAdapter,
 )
 from wef_backend.features.contacts.application import (
     ContactService,
@@ -138,6 +142,7 @@ class AppServices:
     list_estates: ListEstates
     query_map: QueryMapLocations
     query_facets: QueryFacets
+    query_statistics: QueryStatistics
     browse_location_offers: BrowseLocationOffers
     browse_viewport_listings: BrowseViewportListings
     browse_unmapped_listings: BrowseUnmappedListings
@@ -305,6 +310,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         list_estates=ListEstates(RetiredEstateQueryAdapter()),
         query_map=QueryMapLocations(map_adapter),
         query_facets=QueryFacets(browse_adapter),
+        query_statistics=QueryStatistics(SQLAlchemyStatisticsAdapter(database.session_factory)),
         browse_location_offers=BrowseLocationOffers(browse_adapter),
         browse_viewport_listings=BrowseViewportListings(browse_adapter),
         browse_unmapped_listings=BrowseUnmappedListings(browse_adapter),

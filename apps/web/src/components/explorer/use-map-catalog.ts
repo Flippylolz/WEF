@@ -34,11 +34,7 @@ async function loadListingPage(
   return result.data;
 }
 
-export function useMapCatalog(
-  canonicalSearch: string,
-  mapQueryParams: ReturnType<typeof toMapLocationQuery>,
-) {
-  const queryClient = useQueryClient();
+export function useFilterOptions() {
   const facetsQuery = useQuery({
     queryKey: ["filter-facets"],
     queryFn: async ({ signal }) => {
@@ -55,6 +51,15 @@ export function useMapCatalog(
       return result.data.items;
     },
   });
+  return { facetsQuery, quickFiltersQuery };
+}
+
+export function useMapCatalog(
+  canonicalSearch: string,
+  mapQueryParams: ReturnType<typeof toMapLocationQuery>,
+) {
+  const queryClient = useQueryClient();
+  const { facetsQuery, quickFiltersQuery } = useFilterOptions();
   const mapQuery = useQuery({
     queryKey: ["location-map", canonicalSearch],
     queryFn: async ({ signal }) => {

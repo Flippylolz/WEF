@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import ErrorPage from "./error";
 import RootLayout, { metadata, viewport } from "./layout";
 import Home from "./page";
+import Statistics, { generateMetadata } from "./statistics/page";
 import requestConfig from "@/i18n/request";
 import messages from "../../messages/en.json";
 
@@ -21,6 +22,9 @@ vi.mock("next-intl/server", () => ({
 }));
 vi.mock("@/components/map-explorer", () => ({
   MapExplorer: () => <p>Map explorer</p>,
+}));
+vi.mock("@/components/statistics/statistics-page", () => ({
+  StatisticsPage: () => <p>Statistics dashboard</p>,
 }));
 vi.mock("@/components/query-provider", () => ({
   QueryProvider: ({ children }: { children: ReactNode }) => children,
@@ -49,6 +53,17 @@ it("renders the translated home page with its explorer", async () => {
   render(await Home());
   expect(screen.getByRole("heading", { name: "title" })).toBeInTheDocument();
   expect(screen.getByText("Map explorer")).toBeInTheDocument();
+});
+
+it("renders the statistics route with translated metadata", async () => {
+  expect(await generateMetadata()).toEqual({
+    title: "title",
+    description: "scope",
+  });
+  render(await Statistics());
+  expect(screen.getByRole("main", { name: "title" })).toHaveTextContent(
+    "Statistics dashboard",
+  );
 });
 
 it("renders a dynamic document with translation context, release and vitals", async () => {
