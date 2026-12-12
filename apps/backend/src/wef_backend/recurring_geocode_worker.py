@@ -74,6 +74,7 @@ class RecurringGeocodeWorker:
     session_factory: async_sessionmaker[AsyncSession]
     channel: TelegramChannelIdentity
     _defer_until: datetime | None = None
+    _next_location_id: UUID | None = None
 
     async def process_once(self) -> RecurringGeocodeCycleResult:
         """Geocode up to one batch of pending locations, deferring on budget errors."""
@@ -100,7 +101,11 @@ class RecurringGeocodeWorker:
 
         pending = await repository.pending_locations()
         cycle_cap = min(self.settings.telegram_recurring_geocode_batch_size, 25)
-        batch = pending[:cycle_cap]
+        start = next(
+            (i for i, item in enumerate(pending) if item.location_id == self._next_location_id),
+            0,
+        )
+        batch = pending[start : start + cycle_cap]
         repair_share = (
             (cycle_cap // 2 if batch else cycle_cap)
             if self.settings.geocode_revalidation_enabled
@@ -108,38 +113,45 @@ class RecurringGeocodeWorker:
         )
         processed = 0
         defer_action: RecurringDeferAction | None = None
-        if batch or self.settings.geocode_revalidation_enabled:
-            budgeted = await self._budgeted_geocoder(repository, channel_id, cycle_cap)
-            resolver = build_location_resolver(
-                self.session_factory,
-                LimitedGeocoder(budgeted, cycle_cap - repair_share),
-                self.settings,
-            )
-            for item in batch:
-                try:
-                    await resolver(
-                        source_query=item.address,
-                        district=item.district,
-                        location_id=item.location_id,
+        try:
+            if batch or self.settings.geocode_revalidation_enabled:
+                budgeted = await self._budgeted_geocoder(repository, channel_id, cycle_cap)
+                resolver = build_location_resolver(
+                    self.session_factory,
+                    LimitedGeocoder(budgeted, cycle_cap - repair_share),
+                    self.settings,
+                )
+                for index, item in enumerate(batch, start=start):
+                    # Remember the successor before lookup. A persistent failure must
+                    # leave the item pending without blocking every later location.
+                    self._next_location_id = (
+                        pending[index + 1].location_id if index + 1 < len(pending) else None
                     )
-                    processed += 1
-                except ProviderBatchLimitError:
-                    continue  # Municipal cache/geometry may still resolve later items.
-                except (ProviderDailyBudgetError, ProviderPauseError) as error:
-                    defer_action = classify_recurring_budget_error(error)
-                    self._apply_defer(defer_action, now=datetime.now(UTC))
-                    # The durable hosted/AI budget still defers its own requests;
-                    # it must not stop unrelated municipal matches.
-            if self.settings.geocode_revalidation_enabled:
-                await self._run_revalidation(budgeted, repair_share)
+                    try:
+                        await resolver(
+                            source_query=item.address,
+                            district=item.district,
+                            location_id=item.location_id,
+                        )
+                        processed += 1
+                    except ProviderBatchLimitError:
+                        continue  # Municipal cache/geometry may still resolve later items.
+                    except (ProviderDailyBudgetError, ProviderPauseError) as error:
+                        defer_action = classify_recurring_budget_error(error)
+                        self._apply_defer(defer_action, now=datetime.now(UTC))
+                        # The durable hosted/AI budget still defers its own requests;
+                        # it must not stop unrelated municipal matches.
+                if self.settings.geocode_revalidation_enabled:
+                    await self._run_revalidation(budgeted, repair_share)
+        finally:
+            # A provider outage must not withhold offers whose pins are already accepted.
+            locations_accepted, offers_promoted = await self._refresh_live_catalog()
         if processed:
             logger.info(
                 "recurring_geocode_cycle",
                 processed=processed,
                 pending=max(len(pending) - processed, 0),
             )
-
-        locations_accepted, offers_promoted = await self._refresh_live_catalog()
 
         return RecurringGeocodeCycleResult(
             processed=processed,

@@ -138,6 +138,8 @@ def test_pin_value_trims_surrounding_whitespace_and_delimiters() -> None:
     text = "📍\u00a0ul. Syntetyczna, Warszawa \t,|\t"
     match = re.search(r"📍(?P<value>[^\n]+)", text)
     assert match is not None
-    value, span = _pin_line_value(text, match)
+    bounded = _pin_line_value(text, match)
+    assert bounded is not None
+    value, span = bounded
     assert value == "ul. Syntetyczna, Warszawa"
     assert span.extract(text) == value
