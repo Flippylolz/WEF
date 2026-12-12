@@ -7,7 +7,18 @@ could pass authorship checks, and missing GitHub identities were filled from com
 display names. Synthetic regressions reproduced five failing assertions before
 the fix; no GitHub operation was performed by those probes.
 
-## Corrected eligibility
+## Current service-label behavior
+
+[AD-055](../workflow/AUTONOMOUS_DECISIONS.md#ad-055-record-automated-dependabot-merges-with-a-service-label)
+supersedes the original owner-label requirement below. Current tests exercise
+unlabeled candidates, preexisting receipt labels, explicit holds, bot commit
+identity and signature verification, grouped dependency trailers, same-repository
+identity, base and head races, review resolution, exact required checks and
+confirmation of the automated squash before labeling or releasing. The fixtures
+use injected GitHub CLI responses. The protected operational coverage floor
+remains 100% for every executable file.
+
+## Original eligibility correction
 
 A required check must have an explicit `SUCCESS` result. A completed check without
 a result remains unverified. Existing optional-check handling and the required
@@ -15,7 +26,7 @@ check-name allowlist are preserved. Commit authorship evidence must be nonempty,
 and every author/committer must match the existing verified GitHub bot allowlists.
 Commit display names provide no identity authorization.
 
-The controller still requires the owner-applied label, direct patch/minor update,
+The original controller required the owner-applied label, direct patch/minor update,
 current main, all healthy checks, known mergeability and an immediate second
 snapshot. Head changes, label/check changes and merge-command refusal remain
 recorded as reject/defer outcomes. The merge command retains squash, branch

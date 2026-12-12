@@ -181,6 +181,10 @@ def assert_topology(model: dict[str, Any]) -> None:  # noqa: PLR0915
     assert services["migrate"]["image"] == BACKEND_IMAGE
     assert services["seed"]["image"] == BACKEND_IMAGE
     assert services["web"]["image"] == WEB_IMAGE
+    makefile = (REPOSITORY_ROOT / "Makefile").read_text(encoding="utf-8")
+    assert services["edge"]["image"] in makefile.split(), (
+        "production-proof must validate the Caddyfile with the deployed Caddy image"
+    )
     assert services["web"]["environment"]["WEF_RELEASE_SHA"] == RELEASE_SHA
     assert services["api"]["environment"]["WEF_RELEASE_SHA"] == RELEASE_SHA
     permissions = services["db-permissions"]

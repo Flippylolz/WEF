@@ -1,11 +1,12 @@
 """Current-revision backfill includes missed offers without changing source checkpoints."""
 
 from dataclasses import replace
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select, text, update
 
-from tests.test_current_offer_templates import APARTMENT
+from tests.test_current_offer_templates import APARTMENT, COMPACT
 from tests.test_listing_extraction import _message
 from tests.test_persistence_integration import TEST_DATABASE_URL, _prepare, _purge, _settings
 from wef_backend import offer_backfill_command
@@ -35,6 +36,8 @@ pytestmark = [
         "📍\nul. Przykładowa | Wola",
         "Локалізація: ul. Przykładowa\nDistrict: Wola",
         "Apartment | ul. Przykładowa | Wola",
+        "📍\u00a0Локация\nul. Przykładowa, Wola",  # noqa: RUF001
+        "📍 Расположение\n• ul. Przykładowa, Wola",
     ],
 )
 async def test_multiline_address_recovery_relocates_only_unresolved_sentinel_and_is_idempotent(
@@ -101,8 +104,15 @@ async def test_multiline_address_recovery_relocates_only_unresolved_sentinel_and
         await _purge()
 
 
+@pytest.mark.parametrize(
+    ("source", "price", "area"),
+    [(APARTMENT, 81200000, "38.6"), (COMPACT, 82000000, "96.5")],
+)
 async def test_dry_run_apply_and_resume_preserve_identity_visibility_and_live_cursor(
     monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    price: int,
+    area: str,
 ) -> None:
     await _prepare()
     settings = _settings()
@@ -110,7 +120,7 @@ async def test_dry_run_apply_and_resume_preserve_identity_visibility_and_live_cu
     monkeypatch.setattr(offer_backfill_command, "build_contact_cipher", lambda _: None)
     database = create_database_resources(settings.database_url)
     try:
-        raw = _message(APARTMENT)
+        raw = _message(source)
         extraction = extract_listing(raw)
         missed = replace(
             extraction,
@@ -151,6 +161,8 @@ async def test_dry_run_apply_and_resume_preserve_identity_visibility_and_live_cu
         async with database.session_factory() as session, session.begin():
             offer = (await session.scalars(select(OfferRow))).one()
             offer_id = offer.id
+            assert offer.visibility == "needs_review"
+            assert offer.area_min_sqm == offer.area_max_sqm == Decimal(area)
             protected_location_id = offer.location_id
             await session.execute(
                 text(
@@ -176,7 +188,7 @@ async def test_dry_run_apply_and_resume_preserve_identity_visibility_and_live_cu
             assert offer.id == offer_id
             assert offer.visibility == "hidden"
             assert offer.location_id == protected_location_id
-            assert offer.price_min_minor == 81200000
+            assert offer.price_min_minor == price
             after = (
                 await session.execute(
                     text("SELECT raw_checksum,current_revision_id FROM source_messages")

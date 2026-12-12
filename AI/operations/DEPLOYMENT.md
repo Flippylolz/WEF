@@ -13,6 +13,12 @@ All project-owned application processes are containerized. External providers—
 
 The project has only local development and production. There is no persistent staging environment. Pull-request validation uses ephemeral CI containers/fixtures, and the first production deployment is rehearsed with synthetic/empty data before importing the historical dataset.
 
+For [controller merges](../governance/REPOSITORY_RULES.md#dependabot), the
+Actions token suppresses the usual push trigger. The controller dispatches a
+release for the confirmed squash SHA when automatic deployment is enabled.
+`dependabot_merge=true` requires the normal automatic gate, including the
+merged-PR association check. Operator dispatches default to the manual path.
+
 ### Local development
 
 Required host software:
@@ -194,6 +200,10 @@ Pull requests run five stable checks:
 A failed required job blocks merge.
 
 Use deterministic fixtures and ephemeral databases. CI never receives production Telegram sessions, source media, server SSH keys, or the complete export.
+
+The browser matrix uses PostgreSQL 18 with PostGIS 3.6. Mount tmpfs at
+`/var/lib/postgresql` so it contains the versioned data directory. The database
+health check verifies that `PGDATA` is on tmpfs before the seed step can run.
 
 ## Release and deploy workflow
 
