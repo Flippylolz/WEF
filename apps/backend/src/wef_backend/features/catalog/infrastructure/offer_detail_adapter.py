@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, case, or_, select
 
 from wef_backend.features.catalog.application.location_accuracy import project_location_accuracy
 from wef_backend.features.catalog.application.offer_detail import (
@@ -26,6 +26,7 @@ from wef_backend.features.catalog.domain import (
 )
 from wef_backend.features.catalog.infrastructure.active_ai_origin import active_ai_origin_exists
 from wef_backend.features.catalog.infrastructure.models import LocationRow, OfferRow
+from wef_backend.features.catalog.infrastructure.repost_groups import repost_groups
 from wef_backend.features.ingestion.infrastructure.models import (
     DevelopmentRow,
     MediaAssetRow,
@@ -205,11 +206,23 @@ class SQLAlchemyOfferDetailAdapter(OfferDetailQueryPort):
         session: AsyncSession,
         offer_id: UUID,
     ) -> list[dict[str, Any]]:
-        """Return related source rows ordered newest-first."""
+        """Preserve the requested source history and append verified peer publications."""
+        groups = repost_groups()
+        group_id = (
+            select(groups.c.group_id)
+            .where(groups.c.offer_id == offer_id)
+            .correlate(None)
+            .scalar_subquery()
+        )
+        peers = select(groups.c.offer_id).where(groups.c.group_id == group_id)
+        own_source = OfferSourceRow.offer_id == offer_id
+        current = OfferSourceRow.source_message_revision_id == SourceMessageRow.current_revision_id
         statement = (
             select(
-                OfferSourceRow.relationship,
-                OfferSourceRow.extraction_json,
+                case((own_source, OfferSourceRow.relationship), else_="repost").label(
+                    "relationship"
+                ),
+                case((own_source, OfferSourceRow.extraction_json)).label("extraction_json"),
                 SourceMessageRow.id,
                 SourceMessageRow.external_message_id,
                 SourceMessageRow.published_at,
@@ -225,8 +238,25 @@ class SQLAlchemyOfferDetailAdapter(OfferDetailQueryPort):
                 SourceChannelRow,
                 SourceChannelRow.id == SourceMessageRow.source_channel_id,
             )
-            .where(OfferSourceRow.offer_id == offer_id)
-            .order_by(SourceMessageRow.published_at.desc(), OfferSourceRow.created_at.desc())
+            .where(
+                or_(
+                    own_source,
+                    and_(
+                        OfferSourceRow.offer_id.in_(peers),
+                        OfferSourceRow.relationship == "primary",
+                        SourceMessageRow.deleted_at.is_(None),
+                        current,
+                    ),
+                ),
+            )
+            .order_by(
+                own_source.desc(),
+                SourceMessageRow.published_at.desc(),
+                SourceMessageRow.id.desc(),
+                current.desc(),
+                OfferSourceRow.created_at.desc(),
+                OfferSourceRow.id.desc(),
+            )
         )
         rows = (await session.execute(statement)).all()
         return collapse_source_revisions(
