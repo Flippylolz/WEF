@@ -213,6 +213,8 @@ test("citywide statistics retain map filters, district history and the return li
   page,
 }) => {
   await page.goto(`${centered}&price_min=90000000`);
+  // The header can appear before the map has settled its initial viewport.
+  await waitForInitialCatalog(page);
   const statistics = page.getByRole("link", { name: "Statistics" });
   await expect(statistics).toHaveAttribute("href", /price_min=90000000/);
   const loaded = page.waitForResponse(
@@ -252,10 +254,26 @@ test("citywide statistics retain map filters, district history and the return li
   await page.goBack();
   await expect(mokotow).toBeVisible();
   await page.goForward();
+  await expect(wola).toBeVisible();
+  await expect(mokotow).toHaveCount(0);
   const back = page.getByRole("link", { name: "Back to map" });
   await expect(back).toHaveAttribute("href", /district=Wola/);
   await expect(back).toHaveAttribute("href", /price_min=90000000/);
+  const returnedMap = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/v1/map/locations" &&
+      url.searchParams.get("district") === "Wola" &&
+      url.searchParams.get("price_min") === "90000000"
+    );
+  });
   await back.click();
+  expect((await returnedMap).ok()).toBe(true);
+  await expect(
+    page
+      .locator(".map-canvas[aria-busy='false']")
+      .or(page.getByText("Use the location list to continue browsing.")),
+  ).toBeVisible();
   await expect(page).toHaveURL(
     (url) =>
       url.pathname === "/" && url.searchParams.get("district") === "Wola",
