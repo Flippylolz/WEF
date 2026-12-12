@@ -36,6 +36,7 @@ from wef_backend.features.catalog.domain import (
 from wef_backend.features.catalog.infrastructure.active_ai_origin import active_ai_origin_exists
 from wef_backend.features.catalog.infrastructure.map_query_adapter import (
     SQLAlchemyMapQueryAdapter,
+    highest_advertised_price,
 )
 from wef_backend.features.catalog.infrastructure.models import LocationRow, OfferRow
 from wef_backend.features.ingestion.domain.geocoding import canonical_warsaw_district
@@ -96,7 +97,7 @@ class SQLAlchemyCatalogBrowseAdapter(
         bounds_statement = (
             select(
                 func.min(OfferRow.price_min_minor),
-                func.max(OfferRow.price_max_minor),
+                func.max(highest_advertised_price()),
                 func.min(OfferRow.area_min_sqm),
                 func.max(OfferRow.area_max_sqm),
                 func.min(OfferRow.rooms_min),

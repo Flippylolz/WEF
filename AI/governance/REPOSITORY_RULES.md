@@ -119,7 +119,7 @@ Before merging:
 - Merge stacked PRs in dependency order after the task dependency gate is satisfied.
 - Refetch the PR head and checks immediately before squash-merging with `gh pr merge <number> --squash --delete-branch --match-head-commit <verified-sha>`. If the head or base changes, revalidate before merging. Do not use `--admin` for an ordinary merge.
 
-Standing merge authorization does not approve new implementation scope or replace spike, implementation-plan, acceptance, or deployment requirements. The scheduled Dependabot controller retains its additional eligibility rules below; those rules govern that unattended controller, while agent-managed dependency PRs may use the same standing merge authorization as other PRs.
+Standing merge authorization does not approve new implementation scope or replace spike, implementation-plan, acceptance, or deployment requirements. The Dependabot controller retains its additional eligibility rules below. Agent-managed dependency PRs may use the same standing merge authorization as other PRs.
 
 GitHub native auto-merge is available and enabled for this repository (`allow_auto_merge: true`, verified through the GitHub API on 2026-09-05). For a PR that satisfies the scope, dependency, and owner-hold requirements, agents may opt in while CI is running:
 
@@ -127,7 +127,7 @@ GitHub native auto-merge is available and enabled for this repository (`allow_au
 gh pr merge <number> --auto --squash --delete-branch --match-head-commit <head-sha>
 ```
 
-This queues the PR; GitHub performs the merge only after its required checks and other merge gates pass. Enabling auto-merge needs no additional per-PR owner confirmation. The scheduled Dependabot path must still satisfy its controller-specific eligibility rules before enrollment.
+This queues the PR; GitHub performs the merge only after its required checks and other merge gates pass. Enabling auto-merge needs no additional per-PR owner confirmation. Unattended Dependabot merges use the separate controller below.
 
 Each pull request must:
 
@@ -180,7 +180,8 @@ Deployment does not run for:
 - Forks.
 - Failed CI.
 
-The release workflow triggers only on:
+The release workflow listens for pushes to `main` and explicit workflow
+dispatches. Its push filter is
 
 ```yaml
 on:
@@ -228,48 +229,64 @@ Policy:
   upgrades, because the coverage provider must match the runner version.
 - Pin GitHub Actions to full commit SHAs; Dependabot updates those pins through reviewed pull requests.
 
-Dependabot provides the update schedule and creates pull requests natively on GitHub Free. The custom scheduled merge controller remains authoritative for its unattended Dependabot merges even though repository-level native auto-merge is available; controller-managed auto-merge must not bypass its owner-label, update-classification, or bot-commit checks. Agent-managed dependency PRs follow the standing authorization and merge requirements above.
+Dependabot creates update PRs. Under [AD-055](../workflow/AUTONOMOUS_DECISIONS.md#ad-055-record-automated-dependabot-merges-with-a-service-label),
+the controller evaluates open Dependabot PRs into `main` without waiting for a label.
+The `automerge` label is a service receipt. Its presence, absence and author have
+no effect on eligibility. Agent-managed dependency PRs follow the standing
+authorization and merge requirements above.
 
-Create `.github/workflows/dependabot-merge.yml` with:
+`.github/workflows/dependabot-merge.yml` runs after successful same-repository
+Dependabot PR CI, on a 15-minute schedule and by manual dispatch on `main`.
+All runs share one concurrency group with cancellation disabled. The controller
+checks out only the default branch and reads fresh GitHub evidence. It never
+checks out PR code, runs a dependency or consumes PR artifacts with write access.
+Keep PR testing unprivileged. Scope controller permissions to the merge, receipt,
+status checks and release handoff.
 
-- `schedule` every 15 minutes plus `workflow_dispatch`.
-- One concurrency group and `cancel-in-progress: false`.
-- Minimum `contents: write`, `pull-requests: write`, and read permissions needed for checks/actions.
-- No checkout of the pull-request branch and no execution of pull-request code.
-- A repository-owned script/config from the default branch that evaluates each candidate.
+All of the following must hold for an unattended merge.
 
-A pull request is eligible only when all conditions are true:
+1. The PR is open, non-draft, from this repository into `main`. Its author is
+   `dependabot[bot]` or the GitHub CLI form `app/dependabot` and the head branch
+   starts with `dependabot/`.
+2. The complete, nonempty commit list ends at the current head. Every commit has
+   a verified signature, GitHub author `dependabot[bot]` and GitHub committer
+   `dependabot[bot]` or `web-flow`. Display names cannot substitute for GitHub
+   identities. A human-authored commit requires a clean Dependabot branch.
+3. The structured `updated-dependencies` trailer in each verified commit classifies
+   every update as a direct production or development patch/minor. Major,
+   indirect, incomplete and unrecognized updates require manual review. PR text
+   and branch names cannot authorize an update.
+4. The head includes the current `main`. Stale or diverged branches must wait
+   for Dependabot to rebase and rerun CI.
+5. Every check in `.github/dependabot-required-checks.json` exists on the current
+   head with explicit `SUCCESS`. Missing results, `SKIPPED` and `NEUTRAL` do not
+   satisfy a required check. Pending, failed, cancelled, timed out, stale,
+   action-required and unknown results on any check block merging.
+6. GitHub reports clean mergeability, all review threads are resolved, required
+   reviews are satisfied and there is no owner hold. Apply `hold` to pause
+   unattended merging. The controller also respects `on-hold`, `blocked`,
+   `do-not-merge`, `no-automerge` and `do-not-automerge`, ignoring case
+   and treating spaces as hyphens.
 
-1. It is open, non-draft, targets `main`, and belongs to this repository.
-2. Its author is `dependabot[bot]` or the GitHub GraphQL form `app/dependabot`, and its head branch starts with `dependabot/`.
-3. It has the exact `automerge` label.
-4. The current `automerge` label was applied by an allowlisted owner, initially `Flippylolz`; an automatically or collaborator-applied label is insufficient.
-5. Dependabot metadata classifies it as a direct patch/minor update. Major updates never auto-merge.
-6. Commit evidence is nonempty and every commit's GitHub author is `dependabot[bot]`;
-   committers may only be `dependabot[bot]` or a documented GitHub bot such as `web-flow`.
-   Missing GitHub identities cannot be inferred from Git commit display names.
-   Any human-authored commit makes the PR permanently ineligible until replaced by
-   a clean Dependabot branch.
-7. The head includes the current `main`; stale/diverged branches are deferred for Dependabot to rebase and must rerun CI.
-8. Every explicitly configured required check name exists on the current head and
-   has an explicit `SUCCESS` result. `SKIPPED` and `NEUTRAL` do not satisfy a required
-   check; a completed check without a result remains unverified.
-9. No check on the current head is pending, failing, cancelled, timed out, stale, or action-required.
-10. GitHub reports the PR mergeable without conflicts.
-
-Store the expected check-name allowlist in a reviewed default-branch file such as `.github/dependabot-required-checks.json`. The controller must not infer success from “no failing checks,” because missing CI would otherwise be treated as safe.
-
-Immediately before merging, refetch labels, commits, head SHA, checks, and mergeability. Merge with:
+Immediately before merging, refetch the full evidence and require the same base
+and head. Use the protected squash command without an administrator override.
 
 ```text
 gh pr merge <number> --squash --delete-branch --match-head-commit <verified-sha>
 ```
 
-`--match-head-commit` closes the race where a human pushes after validation. The controller records a step summary for every merged/deferred/rejected PR and never uses `--admin`.
+Record each evaluation in the workflow summary. After GitHub confirms the
+Actions bot merged the expected head into `main`, add `automerge` to that PR and
+emit the verified squash SHA for release. A receipt failure remains visible in
+the summary. Stop after one confirmed merge so remaining branches can refresh.
+Dry runs perform no writes. GitHub branch protection independently enforces the
+strict pull-request, conversation and required-check gates under ADR-023.
 
-The actual lint/test workflow remains unprivileged and runs on `pull_request`. The scheduled controller only reads its results and performs the final merge; it does not run dependency code with a write token.
-
-This controller adds Dependabot-specific checks beyond branch protection. GitHub cannot atomically lock label state together with the merge, so the immediate refetch plus expected-head guard still closes the remaining controller-specific race; branch protection separately enforces the pull-request and required-check gates under ADR-023.
+GitHub suppresses push workflows for merges performed by `GITHUB_TOKEN`.
+When automatic deployment is enabled, a separate job with only Actions write
+permission dispatches the release workflow for the verified squash SHA with
+`dependabot_merge=true`. That path rechecks the associated merged PR and
+`AUTO_DEPLOY_ENABLED` through the same gate as a push to main.
 
 ## Ownership and administrator-exception audit
 
