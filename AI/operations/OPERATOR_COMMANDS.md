@@ -326,7 +326,19 @@ existing accepted points; E26-T2 owns that durable repair queue. **Output:** `lo
 `remaining_needs_review_without_point`, `remaining_ungeocoded`.
 
 The worker's `recurring_geocode` loop also calls map-ready promotion
-(`promote_map_ready_offers`) after geocoding; manual runs are for operator catch-up.
+(`promote_map_ready_offers`) after each attempted geocoding/revalidation batch,
+including when a provider fails. Already accepted, in-scope pins can therefore
+publish while unresolved locations retain their existing gates. Provider failures
+still propagate to the loop's redacted error logging and retry cadence; manual
+runs are for operator catch-up.
+
+The recurring worker remembers the next pending location before each lookup.
+After a failure or a full batch, the next cycle resumes there so a repeated
+municipal outage on one address cannot block later offers. The worker starts
+at the beginning again after reaching the end, a restart, or removal of the
+remembered location. Failed addresses remain eligible under the existing
+selection rules. This cursor lives only in memory and does not change request
+limits or the Telegram checkpoint.
 
 **After a backend release that changes geocoding behavior**, recreate the worker so
 it runs the new image (ordinary `compose up -d` may leave the old container running):

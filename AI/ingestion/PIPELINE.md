@@ -37,6 +37,25 @@ descriptive amenity pins no longer conflict with an evidenced property address.
 Genuine address conflicts and source/owner protections remain. See the
 [older-offer repair record](../operations/OLDER_OFFER_REPAIR_2026-10-20.md).
 
+Parser `e2-v21` recognizes compact Telegram templates. A line with a pin,
+an explicit locality and a prefixed street can supply the location signal
+alongside a 📐 measurement, a room count and a standalone labeled six- or
+seven-digit PLN total. Rental and service markers disable this additional
+signal. The normal score threshold, address agreement and publication gates
+still apply.
+
+Short pin headers such as `Локация` and `Расположение` may introduce an
+address on the very next line, including a bullet. Keep the locality when
+normalizing a numbered street. Stop before inline field emoji and ignore
+empty values. Compact measurements such as `38,6м²` and quotes such as
+`850 000zł` retain the complete number and original evidence spans.
+
+These rules apply on new ingestion. For retained revisions, review a
+[bounded current-offer backfill](../operations/OPERATOR_COMMANDS.md#current-offer-backfill-e28)
+starting with a dry run. The separate automatic historical replay remains
+pinned to `e2-v18/source-evidence-v3`. Repeated text across different
+publication dates alone does not establish duplicate identity.
+
 ## Pipeline boundary
 
 Each source adapter emits a common `RawMessage`:
