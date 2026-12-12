@@ -429,6 +429,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Summarize matching public offer cards across the catalog
+         * @description Include uncertain locations and count each verified repost group once.
+         */
+        get: operations["queryStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/view-history/offers": {
         parameters: {
             query?: never;
@@ -1207,6 +1227,122 @@ export interface components {
              * Format: uuid
              */
             source_message_id: string;
+        };
+        /**
+         * StatisticsDistrict
+         * @description Volume and comparable unit prices, retaining an unknown district group.
+         */
+        StatisticsDistrict: {
+            /** Count */
+            count: number;
+            /** District */
+            district: string | null;
+            /** Median Sqm Price Minor */
+            median_sqm_price_minor: number | null;
+            /** Sqm Count */
+            sqm_count: number;
+        };
+        /**
+         * StatisticsInsights
+         * @description Price quartiles and unique leaders among comparable categories.
+         */
+        StatisticsInsights: {
+            /** Leading District */
+            leading_district: string | null;
+            /** Leading District Share Pct */
+            leading_district_share_pct: number | null;
+            /** Most Common Rooms */
+            most_common_rooms: number | null;
+            /** Most Common Rooms Count */
+            most_common_rooms_count: number | null;
+            /** Peak Month */
+            peak_month: string | null;
+            /** Peak Month Count */
+            peak_month_count: number | null;
+            /** Price P25 Minor */
+            price_p25_minor: number | null;
+            /** Price P75 Minor */
+            price_p75_minor: number | null;
+        };
+        /**
+         * StatisticsMonth
+         * @description Card volume and comparable unit prices for one UTC publication month.
+         */
+        StatisticsMonth: {
+            /** Count */
+            count: number;
+            /** Median Sqm Price Minor */
+            median_sqm_price_minor: number | null;
+            /** Month */
+            month: string;
+            /** Sqm Count */
+            sqm_count: number;
+        };
+        /**
+         * StatisticsResponse
+         * @description All visible matching cards, with separate samples for each PLN measure.
+         */
+        StatisticsResponse: {
+            /** Area Count */
+            area_count: number;
+            /** Districts */
+            districts: components["schemas"]["StatisticsDistrict"][];
+            insights: components["schemas"]["StatisticsInsights"];
+            /** Median Area Sqm */
+            median_area_sqm: string | null;
+            /** Median Price Minor */
+            median_price_minor: number | null;
+            /** Median Sqm Price Minor */
+            median_sqm_price_minor: number | null;
+            /** Monthly */
+            monthly: components["schemas"]["StatisticsMonth"][];
+            /** Price Count */
+            price_count: number;
+            /** Rooms */
+            rooms: components["schemas"]["StatisticsRooms"][];
+            /** Sqm Count */
+            sqm_count: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /**
+         * StatisticsRooms
+         * @description Unit room count or a separate bucket for cards without an exact count.
+         */
+        StatisticsRooms: {
+            /** Count */
+            count: number;
+            /** Rooms */
+            rooms: number | null;
+        };
+        /**
+         * ThrottleProblemResponse
+         * @description Stable throttle envelope without client identity reflection.
+         */
+        ThrottleProblemResponse: {
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /** Instance */
+            instance: string;
+            /**
+             * Kind
+             * @default rate_limited
+             * @constant
+             */
+            kind: "rate_limited";
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+            /** Type */
+            type: string;
         };
         /**
          * UnmappedListingItemResponse
@@ -2279,6 +2415,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+        };
+    };
+    queryStatistics: {
+        parameters: {
+            query?: {
+                area_max?: number | string | null;
+                area_min?: number | string | null;
+                content_type?: components["schemas"]["ContentType"][];
+                district?: string[];
+                market_type?: components["schemas"]["MarketType"][];
+                price_max?: number | null;
+                price_min?: number | null;
+                property_type?: components["schemas"]["FilterablePropertyType"][];
+                published_from?: string | null;
+                published_to?: string | null;
+                quick_filter?: string | null;
+                rooms?: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatisticsResponse"];
+                };
+            };
+            /** @description The catalog filters are invalid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemResponse"];
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThrottleProblemResponse"];
                 };
             };
         };

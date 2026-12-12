@@ -7,6 +7,7 @@ import {
   fetchLocationOffers,
   fetchOfferDetail,
   fetchQuickFilters,
+  fetchStatistics,
   fetchViewportListings,
   fetchUnmappedListings,
 } from "@/lib/catalog-api";
@@ -18,6 +19,42 @@ const response = (body: object, status = 200) =>
   });
 
 describe("catalog API", () => {
+  it("requests citywide statistics without mutating map filters", async () => {
+    const query = {
+      bbox: "20.8,52.1,21.2,52.3",
+      rooms: [2, 3],
+      district: ["Wola", "Śródmieście"],
+      price_min: 80_000_000,
+      published_from: "2026-07-01T00:00:00.000Z",
+    };
+    const data = { total_count: 7, median_price_minor: 98_000_000 };
+    const fetcher = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValue(response(data));
+
+    expect(await fetchStatistics(query, { fetcher })).toEqual({
+      state: "ready",
+      data,
+    });
+    const request = fetcher.mock.calls[0][0];
+    const url = new URL(request.url);
+    expect(url.pathname).toBe("/api/v1/statistics");
+    expect(request.cache).toBe("no-store");
+    expect(url.searchParams.has("bbox")).toBe(false);
+    expect(query.bbox).toBe("20.8,52.1,21.2,52.3");
+    expect(url.searchParams.getAll("rooms")).toEqual(["2", "3"]);
+    expect(url.searchParams.getAll("district")).toEqual(query.district);
+    expect(url.searchParams.get("price_min")).toBe("80000000");
+    expect(url.searchParams.get("published_from")).toBe(query.published_from);
+  });
+
+  it("rejects unsuccessful statistics responses", async () => {
+    const fetcher = vi.fn(async () => response({ detail: "invalid" }, 422));
+    expect(await fetchStatistics({ bbox: DEFAULT_BBOX }, { fetcher })).toEqual({
+      state: "error",
+    });
+  });
+
   it("loads paginated viewport listings with cursor and limit", async () => {
     const fetcher = vi.fn(async (request: Request) => {
       const url = new URL(request.url);

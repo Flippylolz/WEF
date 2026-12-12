@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { formatDistrict } from "@/components/map-filter-controls";
 
 import type { QuickFilterPreset } from "@/lib/catalog-api";
 import type { ContentType, MapSearchState } from "@/lib/map-search-params";
@@ -35,6 +36,7 @@ const pln = new Intl.NumberFormat("en-GB", {
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
+  timeZone: "UTC",
 });
 
 function formatMinor(minor: number) {
@@ -117,7 +119,7 @@ type AppliedChip = {
   value: string;
 };
 
-function collectChips(
+export function collectChips(
   state: MapSearchState,
   quickFilters: QuickFilterPreset[],
   t: ReturnType<typeof useTranslations>,
@@ -146,12 +148,7 @@ function collectChips(
   }
 
   if (state.districts.length > 0) {
-    const names = state.districts.map((district) =>
-      district
-        .replaceAll("-", " ")
-        .replaceAll("_", " ")
-        .replace(/\b\w/g, (letter) => letter.toUpperCase()),
-    );
+    const names = state.districts.map(formatDistrict);
     chips.push({
       group: "districts",
       label: t("districtsLabel"),

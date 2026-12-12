@@ -209,6 +209,59 @@ test("real routing, migrations, catalog, release identity and shareable filters"
   expect(serverTransitions).toEqual([]);
 });
 
+test("citywide statistics retain map filters, district history and the return link", async ({
+  page,
+}) => {
+  await page.goto(`${centered}&price_min=90000000`);
+  const statistics = page.getByRole("link", { name: "Statistics" });
+  await expect(statistics).toHaveAttribute("href", /price_min=90000000/);
+  const loaded = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/v1/statistics",
+  );
+  await statistics.press("Enter");
+  const response = await loaded;
+  expect(response.ok()).toBe(true);
+  const params = new URL(response.url()).searchParams;
+  expect(params.get("price_min")).toBe("90000000");
+  expect(params.has("bbox")).toBe(false);
+  await expect(
+    page.getByRole("heading", { name: "Offer statistics", level: 1 }),
+  ).toBeVisible();
+  const wola = page.getByRole("button", { name: "Filter by Wola" });
+  const mokotow = page.getByRole("button", { name: "Filter by Mokotów" });
+  await expect(wola).toBeVisible();
+  await expect(mokotow).toBeVisible();
+  await audit(page);
+
+  const narrowed = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/v1/statistics" &&
+      url.searchParams.get("district") === "Wola"
+    );
+  });
+  await wola.press("Enter");
+  // The Wola seed is a development with a price range, outside the initial map.
+  expect(await (await narrowed).json()).toMatchObject({
+    total_count: 1,
+    price_count: 0,
+    median_price_minor: null,
+    districts: [{ district: "Wola", count: 1 }],
+  });
+  await expect(mokotow).toHaveCount(0);
+  await page.goBack();
+  await expect(mokotow).toBeVisible();
+  await page.goForward();
+  const back = page.getByRole("link", { name: "Back to map" });
+  await expect(back).toHaveAttribute("href", /district=Wola/);
+  await expect(back).toHaveAttribute("href", /price_min=90000000/);
+  await back.click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/" && url.searchParams.get("district") === "Wola",
+  );
+});
+
 test("real detail, media gallery and keyboard return focus", async ({
   page,
   isMobile,

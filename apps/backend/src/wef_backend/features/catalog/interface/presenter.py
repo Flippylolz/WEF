@@ -19,6 +19,13 @@ from wef_backend.features.catalog.application.data_origin import DataOrigin
 from wef_backend.features.catalog.application.location_accuracy import LocationAccuracy
 from wef_backend.features.catalog.application.offer_detail import OfferDetailDTO
 from wef_backend.features.catalog.application.quick_filters import QuickFilterPreset
+from wef_backend.features.catalog.application.statistics import (
+    Statistics,
+    StatisticsDistrict,
+    StatisticsInsights,
+    StatisticsMonth,
+    StatisticsRooms,
+)
 from wef_backend.features.catalog.application.unmapped_listings import UnmappedListingPage
 from wef_backend.features.catalog.domain import (
     ContentType,
@@ -105,6 +112,24 @@ class FilterFacetsResponse(BaseModel):
     area_max_sqm: Decimal | None
     published_from: datetime | None
     published_to: datetime | None
+
+
+class StatisticsResponse(BaseModel):
+    """All visible matching cards, with separate samples for each PLN measure."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    total_count: int
+    price_count: int
+    median_price_minor: int | None
+    sqm_count: int
+    median_sqm_price_minor: int | None
+    area_count: int
+    median_area_sqm: Decimal | None
+    monthly: tuple[StatisticsMonth, ...]
+    districts: tuple[StatisticsDistrict, ...]
+    rooms: tuple[StatisticsRooms, ...]
+    insights: StatisticsInsights
 
 
 class QuickFilterPresetResponse(BaseModel):
@@ -385,6 +410,11 @@ def present_location_map(
             ),
         ),
     )
+
+
+def present_statistics(summary: Statistics) -> StatisticsResponse:
+    """Publish aggregate values and their sample counts."""
+    return StatisticsResponse.model_validate(summary)
 
 
 def present_facets(snapshot: FacetSnapshot) -> FilterFacetsResponse:

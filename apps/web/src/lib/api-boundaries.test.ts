@@ -17,6 +17,11 @@ const reads = [
   ],
   ["login", (options?: Options) => auth.loginAccount(credentials, options)],
   ["facets", (options?: Options) => catalog.fetchFacets(options)],
+  [
+    "statistics",
+    (options?: Options) =>
+      catalog.fetchStatistics({ bbox: catalog.DEFAULT_BBOX }, options),
+  ],
   ["map", (options?: Options) => catalog.fetchLocationMap(undefined, options)],
   [
     "location offers",
@@ -46,6 +51,19 @@ const reads = [
 afterEach(() => vi.unstubAllGlobals());
 
 describe("API response boundaries", () => {
+  it("omits a lone viewport and rejects a null statistics payload", async () => {
+    const fetcher = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockResolvedValue(Response.json(null));
+    vi.stubGlobal("fetch", fetcher);
+    expect(
+      await catalog.fetchStatistics({ bbox: catalog.DEFAULT_BBOX }),
+    ).toEqual({
+      state: "error",
+    });
+    expect(new URL(fetcher.mock.calls[0][0].url).search).toBe("");
+  });
+
   it.each(reads)(
     "rejects an empty successful %s response",
     async (_name, request) => {

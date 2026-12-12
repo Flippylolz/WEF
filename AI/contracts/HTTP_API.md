@@ -97,6 +97,41 @@ The API sets an ETag based on normalized filters plus the latest relevant data v
 
 Returns canonical district, room, market, and content-type options plus visible-dataset min/max bounds. The implemented endpoint has no query parameters; it is a cacheable description of the current public filter domain.
 
+### `GET /api/v1/statistics`
+
+`queryStatistics` returns the public [P-011](../product/EXPERIENCE.md#p-011-offer-statistics)
+aggregate. Accept the same non-spatial filters as the map, including repeated
+values and `quick_filter`. Timestamps require a time zone. Reject `bbox`,
+pagination and invalid combinations with 422. The public read limit is 60
+requests per minute per client (429). Responses can be cached for 30 seconds.
+
+Count visible, in-scope offers including uncertain locations. Select the newest
+matching member of each verified repost group before aggregation. All samples
+use the same filtered set and return no offer identifiers, contact or source data.
+
+- `total_count` includes units and developments. `median_price_minor` uses exact
+  positive PLN unit asking prices and `median_area_sqm` uses exact positive unit
+  areas. `median_sqm_price_minor` is the median of individual price-to-area
+  ratios for units with both values. Exclude starting quotes, ranges and
+  separately quoted extras from price calculations. Round monetary medians
+  half up to whole grosze after aggregation. Return area as a decimal string.
+  `price_count`, `area_count` and `sqm_count` give independent denominators.
+  A missing median is null.
+- `monthly` spans the first to last matching UTC publication month in
+  chronological order, including internal zero months. `districts` uses
+  canonical names in descending count order. Both include volume, median
+  price per square metre and sample size. `rooms` counts exact positive unit
+  room counts. Unassigned districts and missing or inexact room counts
+  appear in separate null groups last.
+- `insights` reports the busiest month, leading district and most common
+  exact room count. Require two observed known groups and a unique leader for
+  each comparison. Return null for ties or insufficient data. District share
+  is rounded to a whole percent of all matching offers. For at least four
+  qualifying unit prices, `price_p25_minor` and `price_p75_minor` give the
+  inclusive, linearly interpolated quartiles. Both are null for smaller samples.
+- Empty results return 200 with zero counts, empty series and null medians
+  and insights fields.
+
 ### `GET /api/v1/quick-filters`
 
 Returns the server-defined quick-filter preset identifiers, i18n label keys, and canonical filter constraints. Clients send the selected identifier back as `quick_filter`; they do not duplicate preset semantics.
