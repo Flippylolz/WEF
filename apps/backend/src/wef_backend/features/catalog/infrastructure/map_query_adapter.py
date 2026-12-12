@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import aliased
+from sqlalchemy import and_, case, func, or_, select, true
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from wef_backend.features.catalog.application import (
     MapFilters,
@@ -16,9 +16,11 @@ from wef_backend.features.catalog.application import (
 from wef_backend.features.catalog.application.location_accuracy import POINT_PRECISIONS
 from wef_backend.features.catalog.domain import LocationReviewStatus, OfferVisibility
 from wef_backend.features.catalog.infrastructure.models import LocationRow, OfferRow
+from wef_backend.features.catalog.infrastructure.repost_groups import repost_groups
 from wef_backend.features.ingestion.domain.geocoding import district_match_values
 
 if TYPE_CHECKING:
+    from sqlalchemy import CTE
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
     from sqlalchemy.sql.elements import ColumnElement
 
@@ -26,6 +28,26 @@ if TYPE_CHECKING:
 def highest_advertised_price() -> ColumnElement[int | None]:
     """Use the quoted start when no upper price was advertised."""
     return func.coalesce(OfferRow.price_max_minor, OfferRow.price_min_minor)
+
+
+def representative_offers(*conditions: ColumnElement[bool], matches: ColumnElement[bool]) -> CTE:
+    """Choose one visible publication per group before counting or entering a cursor page.
+
+    PostgreSQL DISTINCT ON keeps the newest matching publication, falling back
+    to the newest nonmatch for location history and unfiltered pin totals.
+    """
+    groups = repost_groups()
+    group_id = func.coalesce(groups.c.group_id, OfferRow.id)
+    match_rank = case((matches, 1), else_=0).label("match_rank")
+    return (
+        select(OfferRow.id.label("offer_id"), OfferRow.published_at, match_rank)
+        .join(LocationRow, LocationRow.id == OfferRow.location_id)
+        .outerjoin(groups, groups.c.offer_id == OfferRow.id)
+        .where(*conditions)
+        .ext(distinct_on(group_id))
+        .order_by(group_id, match_rank.desc(), OfferRow.published_at.desc(), OfferRow.id.desc())
+        .cte("representative_offers")
+    )
 
 
 class SQLAlchemyMapQueryAdapter(MapQueryPort):
@@ -37,17 +59,12 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
 
     async def query_map(self, filters: MapFilters) -> MapQuerySnapshot:
         """Return accepted in-scope points with matching and total counts."""
-        conditions = self.filter_conditions(filters)
-        total_offer = aliased(OfferRow)
-        total_offer_count = (
-            select(func.count(total_offer.id))
-            .where(
-                total_offer.location_id == LocationRow.id,
-                total_offer.visibility == OfferVisibility.VISIBLE.value,
-            )
-            .correlate(LocationRow)
-            .scalar_subquery()
+        cards = representative_offers(
+            *self._viewport_conditions(filters),
+            matches=and_(true(), *self.non_spatial_conditions(filters)),
         )
+        matches = cards.c.match_rank == 1
+        matching_count = func.count().filter(matches)
         statement = (
             select(
                 LocationRow.id,
@@ -58,17 +75,18 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
                 LocationRow.district,
                 LocationRow.precision,
                 LocationRow.confidence,
-                func.count(OfferRow.id).label("matching_offer_count"),
-                total_offer_count.label("total_offer_count"),
-                func.max(OfferRow.published_at).label("latest_published_at"),
-                func.min(OfferRow.price_min_minor).label("price_min_minor"),
-                func.max(OfferRow.price_max_minor).label("price_max_minor"),
-                func.min(OfferRow.area_min_sqm).label("area_min_sqm"),
-                func.max(OfferRow.area_max_sqm).label("area_max_sqm"),
-                func.max(OfferRow.updated_at).label("data_version"),
+                matching_count.label("matching_offer_count"),
+                func.count().label("total_offer_count"),
+                func.max(OfferRow.published_at).filter(matches).label("latest_published_at"),
+                func.min(OfferRow.price_min_minor).filter(matches).label("price_min_minor"),
+                func.max(OfferRow.price_max_minor).filter(matches).label("price_max_minor"),
+                func.min(OfferRow.area_min_sqm).filter(matches).label("area_min_sqm"),
+                func.max(OfferRow.area_max_sqm).filter(matches).label("area_max_sqm"),
+                func.max(OfferRow.updated_at).filter(matches).label("data_version"),
             )
+            .select_from(LocationRow)
             .join(OfferRow, OfferRow.location_id == LocationRow.id)
-            .where(*conditions)
+            .join(cards, cards.c.offer_id == OfferRow.id)
             .group_by(
                 LocationRow.id,
                 LocationRow.point,
@@ -78,6 +96,7 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
                 LocationRow.precision,
                 LocationRow.confidence,
             )
+            .having(matching_count > 0)
             .order_by(LocationRow.id)
         )
 
@@ -110,10 +129,15 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
             data_version=max(versions, default=None),
         )
 
-    @staticmethod
-    def filter_conditions(filters: MapFilters) -> tuple[ColumnElement[bool], ...]:
+    @classmethod
+    def filter_conditions(cls, filters: MapFilters) -> tuple[ColumnElement[bool], ...]:
         """Build one SQL predicate set for all M1 filter groups."""
-        required: tuple[ColumnElement[bool], ...] = (
+        return cls._viewport_conditions(filters) + cls.non_spatial_conditions(filters)
+
+    @staticmethod
+    def _viewport_conditions(filters: MapFilters) -> tuple[ColumnElement[bool], ...]:
+        """Select all public offers at eligible points in the viewport."""
+        return (
             LocationRow.review_status == LocationReviewStatus.ACCEPTED.value,
             LocationRow.out_of_scope.is_(False),
             LocationRow.point.is_not(None),
@@ -130,7 +154,6 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
                 ),
             ),
         )
-        return required + SQLAlchemyMapQueryAdapter.non_spatial_conditions(filters)
 
     @staticmethod
     def non_spatial_conditions(filters: MapFilters) -> tuple[ColumnElement[bool], ...]:

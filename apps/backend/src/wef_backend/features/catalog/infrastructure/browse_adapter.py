@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-from sqlalchemy import and_, case, exists, func, literal, not_, or_, select
+from sqlalchemy import and_, exists, func, literal, not_, or_, select, true, tuple_
 
 from wef_backend.features.catalog.application import (
     FacetQueryPort,
@@ -37,6 +37,7 @@ from wef_backend.features.catalog.infrastructure.active_ai_origin import active_
 from wef_backend.features.catalog.infrastructure.map_query_adapter import (
     SQLAlchemyMapQueryAdapter,
     highest_advertised_price,
+    representative_offers,
 )
 from wef_backend.features.catalog.infrastructure.models import LocationRow, OfferRow
 from wef_backend.features.ingestion.domain.geocoding import canonical_warsaw_district
@@ -90,6 +91,7 @@ class SQLAlchemyCatalogBrowseAdapter(
 
     async def query_facets(self) -> FacetSnapshot:
         """Return visible/in-scope canonical options and dataset bounds."""
+        # A publication filter can select an older repost, so retain every date.
         base = (
             LocationRow.out_of_scope.is_(False),
             OfferRow.visibility == OfferVisibility.VISIBLE.value,
@@ -180,19 +182,28 @@ class SQLAlchemyCatalogBrowseAdapter(
         base = (*self._visible_base(), LocationRow.id == location_id)
         matching_conditions = SQLAlchemyMapQueryAdapter.filter_conditions(filters)
         matches = or_(and_(*matching_conditions), and_(*self._unmapped_conditions(filters)))
-        match_rank = case((matches, 1), else_=0)
-        page_conditions: list[ColumnElement[bool]] = list(base)
+        cards = representative_offers(*base, matches=matches)
+        totals = (
+            select(
+                func.count().filter(cards.c.match_rank == 1).label("matching_count"),
+                func.count().label("total_count"),
+            )
+            .select_from(cards)
+            .subquery()
+        )
+        page_conditions: list[ColumnElement[bool]] = []
         if not include_non_matching:
-            page_conditions.append(matches)
+            page_conditions.append(cards.c.match_rank == 1)
         if cursor is not None:
             page_conditions.append(
-                self._after_cursor(
-                    match_rank=match_rank,
-                    cursor=cursor,
-                ),
+                tuple_(cards.c.match_rank, cards.c.published_at, cards.c.offer_id)
+                < tuple_(cursor.match_rank, cursor.published_at, cursor.offer_id),
             )
+        # The left join preserves the totals even when no card survives the cursor.
         page_statement = (
             select(
+                totals.c.matching_count,
+                totals.c.total_count,
                 OfferRow.id,
                 OfferRow.content_type,
                 OfferRow.market_type,
@@ -213,25 +224,18 @@ class SQLAlchemyCatalogBrowseAdapter(
                 OfferRow.rooms_max,
                 OfferRow.floor_label,
                 OfferRow.delivery_label,
-                match_rank.label("match_rank"),
+                cards.c.match_rank,
                 active_ai_origin_exists(OfferRow.id).label("has_active_ai_origin"),
             )
-            .join(LocationRow, LocationRow.id == OfferRow.location_id)
-            .where(*page_conditions)
+            .select_from(totals)
+            .outerjoin(cards, and_(true(), *page_conditions))
+            .outerjoin(OfferRow, OfferRow.id == cards.c.offer_id)
             .order_by(
-                match_rank.desc(),
-                OfferRow.published_at.desc(),
-                OfferRow.id.desc(),
+                cards.c.match_rank.desc(),
+                cards.c.published_at.desc(),
+                cards.c.offer_id.desc(),
             )
             .limit(limit)
-        )
-        count_statement = (
-            select(
-                func.count(OfferRow.id).filter(matches),
-                func.count(OfferRow.id),
-            )
-            .join(LocationRow, LocationRow.id == OfferRow.location_id)
-            .where(*base)
         )
         location_statement = select(
             LocationRow, func.ST_X(LocationRow.point), func.ST_Y(LocationRow.point)
@@ -248,7 +252,6 @@ class SQLAlchemyCatalogBrowseAdapter(
         async with self._session_factory() as session:
             location = (await session.execute(location_statement)).one_or_none()
             location_exists = location is not None
-            matching_count, total_count = (await session.execute(count_statement)).one()
             rows = (await session.execute(page_statement)).all()
         return OfferBrowseSnapshot(
             location_exists=location_exists,
@@ -291,9 +294,10 @@ class SQLAlchemyCatalogBrowseAdapter(
                     has_active_ai_origin=bool(row.has_active_ai_origin),
                 )
                 for row in rows
+                if row.id is not None
             ),
-            matching_count=int(matching_count),
-            total_count=int(total_count),
+            matching_count=int(rows[0].matching_count),
+            total_count=int(rows[0].total_count),
         )
 
     async def query_viewport_listings(
@@ -319,16 +323,29 @@ class SQLAlchemyCatalogBrowseAdapter(
     async def _query_listings(
         self, *, filters: MapFilters, cursor: ListingCursor | None, limit: int, unmapped: bool
     ) -> ViewportListingSnapshot:
-        conditions = (
-            self._unmapped_conditions(filters)
-            if unmapped
-            else SQLAlchemyMapQueryAdapter.filter_conditions(filters)
+        mapped = and_(*SQLAlchemyMapQueryAdapter.filter_conditions(filters))
+        # The unmapped response also reports the matching viewport population.
+        eligible = or_(mapped, and_(*self._unmapped_conditions(filters))) if unmapped else mapped
+        cards = representative_offers(eligible, matches=mapped)
+        page_rank = 0 if unmapped else 1
+        totals = (
+            select(
+                func.count().filter(cards.c.match_rank == page_rank).label("matching_count"),
+                func.count().filter(cards.c.match_rank == 1).label("mapped_count"),
+            )
+            .select_from(cards)
+            .subquery()
         )
-        page_conditions: list[ColumnElement[bool]] = list(conditions)
+        page_conditions: list[ColumnElement[bool]] = [cards.c.match_rank == page_rank]
         if cursor is not None:
-            page_conditions.append(self._after_listing_cursor(cursor))
+            page_conditions.append(
+                tuple_(cards.c.published_at, cards.c.offer_id)
+                < tuple_(cursor.published_at, cursor.offer_id),
+            )
         page_statement = (
             select(
+                totals.c.matching_count,
+                totals.c.mapped_count,
                 OfferRow.id,
                 OfferRow.content_type,
                 OfferRow.market_type,
@@ -364,30 +381,17 @@ class SQLAlchemyCatalogBrowseAdapter(
                 ),
                 active_ai_origin_exists(OfferRow.id).label("has_active_ai_origin"),
             )
-            .join(LocationRow, LocationRow.id == OfferRow.location_id)
-            .where(*page_conditions)
+            .select_from(totals)
+            .outerjoin(cards, and_(*page_conditions))
+            .outerjoin(OfferRow, OfferRow.id == cards.c.offer_id)
+            .outerjoin(LocationRow, LocationRow.id == OfferRow.location_id)
             .order_by(
-                OfferRow.published_at.desc(),
-                OfferRow.id.desc(),
+                cards.c.published_at.desc(),
+                cards.c.offer_id.desc(),
             )
             .limit(limit)
         )
-        count_statement = (
-            select(func.count(OfferRow.id))
-            .join(LocationRow, LocationRow.id == OfferRow.location_id)
-            .where(*conditions)
-        )
         async with self._session_factory() as session:
-            matching_count = await session.scalar(count_statement)
-            mapped_count = (
-                await session.scalar(
-                    select(func.count(OfferRow.id))
-                    .join(LocationRow, LocationRow.id == OfferRow.location_id)
-                    .where(*SQLAlchemyMapQueryAdapter.filter_conditions(filters))
-                )
-                if unmapped
-                else matching_count
-            )
             rows = (await session.execute(page_statement)).all()
         return ViewportListingSnapshot(
             records=tuple(
@@ -430,9 +434,10 @@ class SQLAlchemyCatalogBrowseAdapter(
                     has_active_ai_origin=bool(row.has_active_ai_origin),
                 )
                 for row in rows
+                if row.id is not None
             ),
-            matching_count=int(matching_count or 0),
-            mapped_matching_count=int(mapped_count or 0),
+            matching_count=int(rows[0].matching_count),
+            mapped_matching_count=int(rows[0].mapped_count),
         )
 
     @staticmethod
@@ -457,35 +462,4 @@ class SQLAlchemyCatalogBrowseAdapter(
         return (
             LocationRow.out_of_scope.is_(False),
             OfferRow.visibility == OfferVisibility.VISIBLE.value,
-        )
-
-    @staticmethod
-    def _after_cursor(
-        *,
-        match_rank: ColumnElement[int],
-        cursor: OfferCursor,
-    ) -> ColumnElement[bool]:
-        """Return rows after a descending rank/time/UUID position."""
-        return or_(
-            match_rank < cursor.match_rank,
-            and_(
-                match_rank == cursor.match_rank,
-                OfferRow.published_at < cursor.published_at,
-            ),
-            and_(
-                match_rank == cursor.match_rank,
-                OfferRow.published_at == cursor.published_at,
-                OfferRow.id < cursor.offer_id,
-            ),
-        )
-
-    @staticmethod
-    def _after_listing_cursor(cursor: ListingCursor) -> ColumnElement[bool]:
-        """Return rows after a descending publication-time/UUID position."""
-        return or_(
-            OfferRow.published_at < cursor.published_at,
-            and_(
-                OfferRow.published_at == cursor.published_at,
-                OfferRow.id < cursor.offer_id,
-            ),
         )

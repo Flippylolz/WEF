@@ -50,6 +50,12 @@ Each feature contains:
 
 It does not contain full source text or full media arrays.
 
+Map counts, viewport listings and location pages count each
+[verified repost group](../ingestion/PIPELINE.md#verified-repost-cards) once.
+The server chooses the newest matching publication before counting and
+paginating. If none matches, the newest publication still contributes to
+the location total and appears only when nonmatching cards are requested.
+
 Example shape:
 
 ```json
@@ -120,6 +126,10 @@ Returns:
   only the public response and preserves all source associations.
 - Source message ID and verified `https://t.me/elestate_warszawa/{message_id}` URL.
 - Related source-history metadata when the offer was reposted or edited.
+
+Each visible member of a verified repost group retains its original detail
+URL, primary source, publication date and media. Its history includes the
+other members as `repost` entries with their own dates.
 
 It never returns raw/unmasked source text, raw payload JSON, original file paths, plaintext contact fields, parser stack traces, or geocoder credentials/responses.
 
@@ -206,6 +216,9 @@ Returns readiness only when the database is reachable and the migration revision
   facets. The offer still reports a null upper price.
 - A null field does not match an active filter for that field.
 - Date filtering uses the same `Offer.published_at` shown in the offer summary. Repost/edit timestamps remain source-history metadata and do not silently move an offer into a newer publication-date range.
+- Each independently stored publication in a verified repost group remains
+  eligible for date filters and facet bounds. A date range that matches only
+  an older member returns that member's ID and publication date.
 - Only `Offer.visibility=visible`, accepted in-scope locations, and non-null coordinates appear on the public map.
 - A map feature exists when at least one related offer matches.
 

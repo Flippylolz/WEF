@@ -227,6 +227,23 @@ Offer deduplication uses evidence rather than one unique key:
 - A different unit number, area, price, or publication context creates a separate offer even at the same development.
 - Dedup decisions and scores are included in the import report.
 
+#### Verified repost cards
+
+The public catalog can group separately stored unit offers at read time.
+Each member must have one unambiguous current primary source in the same
+channel, identical nonblank original text, the same accepted building or
+street location, and matching terms. Price, area and rooms must be exact.
+Contact fingerprints and original media sets must agree and include at
+least one contact and one photo.
+
+Check for conflicting evidence before applying user filters. A competing
+live publication with the same normalized text, reuse of an original by
+another live offer, or an active or conflicting AI field origin prevents
+grouping. Only visible members can appear in the group. Reevaluate on each
+read so edits and moderation take effect without rewriting offer IDs, source
+links, publication dates or media. See the [catalog API](../contracts/HTTP_API.md)
+for date filtering, counts and source history.
+
 ### 8. Geocoding
 
 The geocoder is an interface returning a normalized result independent of provider response shape.
