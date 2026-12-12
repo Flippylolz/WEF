@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "contract:check": "openapi-typescript ../../contracts/openapi/v1.json --output src/generated/api.ts --alphabetize --check",
-    "contract:docs": "mkdir -p ../../tmp && redocly build-docs ../../contracts/openapi/v1.json --output ../../tmp/openapi-v1.html --disableGoogleFont",
+    "contract:docs": "mkdir -p ../../tmp && redocly build-docs ../../contracts/openapi/v1.json --output ../../tmp/openapi-v1.html --inlineBundle",
     "contract:generate": "openapi-typescript ../../contracts/openapi/v1.json --output src/generated/api.ts --alphabetize",
     "contract:lint": "redocly lint ../../contracts/openapi/v1.json",
     "dev": "next dev",
