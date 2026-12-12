@@ -113,7 +113,11 @@ Returns:
 - Server-side masked public source text.
 - Field confidence indicators.
 - Location/development summary.
-- Ordered media metadata and public URLs.
+- Ordered media metadata and public URLs. Within one offer, repeated images
+  with the same original and both identical public variants appear once,
+  retaining the first asset ID and position. Positions can have gaps. Videos,
+  incomplete images and differing variants remain separate. This affects
+  only the public response and preserves all source associations.
 - Source message ID and verified `https://t.me/elestate_warszawa/{message_id}` URL.
 - Related source-history metadata when the offer was reposted or edited.
 
