@@ -13,9 +13,12 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from wef_backend.database import DatabaseResources, create_database_resources
-from wef_backend.features.catalog.application import SeedM1Catalog
+from wef_backend.features.catalog.application import GetOfferDetail, SeedM1Catalog
 from wef_backend.features.catalog.application.m1_fixture import m1_fixture
-from wef_backend.features.catalog.infrastructure import SQLAlchemyCatalogSeedAdapter
+from wef_backend.features.catalog.infrastructure import (
+    SQLAlchemyCatalogSeedAdapter,
+    SQLAlchemyOfferDetailAdapter,
+)
 from wef_backend.features.ingestion.application.media_storage import MediaWorkItem, ProcessMedia
 from wef_backend.features.ingestion.domain.media_grouping import MediaAssociationRule
 from wef_backend.features.ingestion.domain.model import MediaDescriptor, MediaKind
@@ -178,7 +181,7 @@ async def test_media_replay_class_scoped_dedup_and_explicit_group(tmp_path: Path
         associations = (
             await session.execute(
                 text(
-                    "SELECT position, association_rule, association_confidence "
+                    "SELECT position, association_rule, association_confidence, media_asset_id "
                     "FROM offer_media ORDER BY position"
                 ),
             )
@@ -200,6 +203,14 @@ async def test_media_replay_class_scoped_dedup_and_explicit_group(tmp_path: Path
     assert ordinals == [0, 1]
     assert [row.position for row in associations] == [0, 1]
     assert all(row.association_rule == "explicit_group" for row in associations)
+    detail = await GetOfferDetail(SQLAlchemyOfferDetailAdapter(database.session_factory))(offer_id)
+    assert detail is not None
+    (photo,) = detail.media
+    assert photo.position == 0
+    assert photo.media_asset_id == associations[0].media_asset_id
+    urls = {d.variant.value: f"/media/{d.stored_object.storage_key}" for d in first.derivatives}
+    assert photo.thumbnail_url == urls["thumbnail_webp_v1"]
+    assert photo.content_url == urls["thumbnail_jpeg_v1"]
     await database.engine.dispose()
 
 

@@ -10,6 +10,11 @@ on:
         description: Full commit SHA already reachable from main
         required: true
         type: string
+      dependabot_merge:
+        description: Require the automatic deployment gate for a controller merge
+        required: false
+        default: false
+        type: boolean
       seed_rehearsal:
         description: Seed the idempotent synthetic rehearsal fixture
         required: true
@@ -102,7 +107,7 @@ jobs:
           RELEASE_SHA: ${{ steps.release.outputs.release_sha }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == 'push' ]]; then
+          if [[ "${{ github.event_name }}" == 'push' || "${{ inputs.dependabot_merge }}" == 'true' ]]; then
             gh api \
               --header 'Accept: application/vnd.github+json' \
               "/repos/${GITHUB_REPOSITORY}/commits/${RELEASE_SHA}/pulls" > associated-prs.json
@@ -114,7 +119,7 @@ jobs:
         id: gate
         env:
           AUTO_DEPLOY_ENABLED: ${{ vars.AUTO_DEPLOY_ENABLED || 'false' }}
-          EVENT_NAME: ${{ github.event_name }}
+          EVENT_NAME: ${{ inputs.dependabot_merge && 'push' || github.event_name }}
           RELEASE_SHA: ${{ steps.release.outputs.release_sha }}
         run: |
           set -euo pipefail
