@@ -31,8 +31,10 @@ initialize_release_context "$WEF_ROOT" "$release_dir" "$config_file" "$release_s
 
 "$SCRIPT_DIR/preflight.sh" "$WEF_ROOT" "$WEF_RELEASE_DIR" "$WEF_CONFIG_FILE" "$WEF_RELEASE_SHA" "$WEF_PUBLIC_PORT"
 
-production_compose up --detach --wait db
-bring_up_application_services
+# The previous application manifest may pin an incompatible database major.
+# Keep the existing database container through both application startup calls.
+production_compose start --wait db
+bring_up_application_services --no-deps
 "$SCRIPT_DIR/smoke.sh" "http://127.0.0.1:$WEF_PUBLIC_PORT" "$WEF_RELEASE_SHA" "https://tiles.openfreemap.org/styles/dark"
 smoke_public_https_origin
 

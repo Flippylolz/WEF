@@ -207,7 +207,7 @@ def main() -> int:
                     "db-permissions",
                     "-R",
                     f"{os.getuid()}:{os.getgid()}",
-                    "/var/lib/postgresql/data",
+                    "/var/lib/postgresql",
                 ],
                 check=False,
                 cwd=REPOSITORY_ROOT,
