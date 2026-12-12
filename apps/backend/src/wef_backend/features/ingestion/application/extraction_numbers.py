@@ -17,12 +17,13 @@ _FLAGS = re.IGNORECASE | re.UNICODE
 
 _CURRENCY_WORD = r"(?:злот\w*|złot\w*|zlot\w*)"
 
-_NUMBER = (
-    r"(?<!\w)(?:\d{1,3}(?:[ \u00a0]\d{3})+(?:[,.]\d+)?|\d+(?:[,.]\d+)?)"
-    r"(?=$|[\s\u00a0.,;:|()\[\]{}»«\"'\u2013\u2014-]|" + _CURRENCY_WORD + r")"
+_NUMBER_BODY = r"(?<!\w)(?:\d{1,3}(?:[ \u00a0]\d{3})+(?:[,.]\d+)?|\d+(?:[,.]\d+)?)"
+_NUMBER = _NUMBER_BODY + (
+    r"(?=$|[\s\u00a0.,;:|()\[\]{}»«\"'\u2013\u2014-]|"
+    rf"(?:PLN|EUR|USD|GBP|zł)\b|[€$]|{_CURRENCY_WORD})"
 )
 
-_NUMBER_PATTERN = re.compile(_NUMBER)
+_NUMBER_PATTERN = re.compile(_NUMBER, _FLAGS)
 
 _ROOM_SLUG = r"(?:комнат(?:ная|ные|[аы])|кімнат(?:на|ні))"
 
@@ -43,7 +44,7 @@ _RANGE_JOINER_PATTERN = re.compile(
 )
 
 _CURRENCY_PATTERN = re.compile(
-    rf"(?:\b(?P<iso>PLN|EUR|USD|GBP)\b|(?P<symbol>zł|€|\$)|(?P<word>{_CURRENCY_WORD}))",
+    rf"(?:(?:\b|(?<=\d))(?P<iso>PLN|EUR|USD|GBP)\b|(?P<symbol>zł|€|\$)|(?P<word>{_CURRENCY_WORD}))",
     _FLAGS,
 )
 
