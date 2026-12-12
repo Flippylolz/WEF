@@ -12,6 +12,7 @@ from wef_backend.features.ingestion.application.extraction_numbers import (
     _FLAGS,
     _MAX_ROOM_COUNT,
     _NUMBER,
+    _NUMBER_BODY,
     _NUMBER_PATTERN,
     _ROOM_SLUG,
     _ROOM_TAG_PATTERN,
@@ -53,12 +54,9 @@ if TYPE_CHECKING:
 
 from wef_backend.features.ingestion.domain.nearby_locality import nearby_locality
 
-PARSER_VERSION = "e2-v20"
+PARSER_VERSION = "e2-v21"
 CANDIDATE_THRESHOLD = 5
 
-# A number may end only at whitespace/punctuation or directly before a tracked
-# currency word (an 850k example: "850 000" + PLN-word suffix), so grouped
-# amounts keep their magnitude.
 _VALUE_SUFFIX = r"[ \t]*(?:[:|][ \t]*|[\u2013\u2014-][ \t]+)(?P<value>\S[^\r\n]*)"
 _LOCATION_LABEL = r"(?:lokalizacja|location|adres|локал[иі]зац[иі][яиії]|адреса?)"
 _ROOM_HYPHEN_PATTERN = re.compile(
@@ -227,17 +225,41 @@ _LOCATION_PATTERN = re.compile(
     r"(?P<value>\S[^\r\n]*)",
     _FLAGS,
 )
+_PIN_SPACE = r"[ \t\u00a0\u202f\u200b\ufeff]*"
+_NAME_WORD = r"[A-ZĄĆĘŁŃÓŚŹŻ][A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż-]+"
+_LOCALITY_STREET = (
+    rf"{_NAME_WORD}(?: {_NAME_WORD})?,[ \t]+(?:ul|al|ул)\.[ \t]+"
+    rf"{_NAME_WORD}(?: {_NAME_WORD}){{0,3}}(?:[ \t]+\d{{1,4}}[a-zA-Z]?)?"
+)
+_STREET_START = r"(?:ul(?:ica)?|al(?:eja|eje)?|ул(?:ица)?|вул(?:иця)?)\.?[^\S\r\n]+"
+_PIN_HEADER = rf"(?:локац[иі]я|расположение){_PIN_SPACE}(?::{_PIN_SPACE})?"
 _LOCATION_TEMPLATE_LINE_PATTERN = re.compile(
-    r"(?m)^[ \t]*(?:(?P<pin>\U0001F4CD)\ufe0f?[ \t]*(?:\r?\n[ \t]*)?"
+    rf"(?m)^[ \t]*(?:(?P<pin>\U0001F4CD)\ufe0f?{_PIN_SPACE}"
+    rf"(?:{_PIN_HEADER}\r?\n{_PIN_SPACE}(?:[•*-][ \t]+)?"
+    rf"(?={_STREET_START}|(?-i:{_LOCALITY_STREET}))"
+    rf"|\r?\n(?!{_PIN_SPACE}📍){_PIN_SPACE})?"
     r"|[^\r\n|]*\b(?:квартир[аы]|апартамент[ыа]?|дом|будинок|"
     r"mieszkanie|apartament|dom|apartment|flat|house)\b[^\r\n|]*\|[ \t]*)"
     r"(?P<value>[^\r\n]+)",
     _FLAGS,
 )
+_LOCALITY_PIN = re.compile(rf"(?m)^[ \t]*📍\ufe0f?{_PIN_SPACE}{_LOCALITY_STREET}[ \t]*\r?$")
+_COMPACT_ROOMS = re.compile(
+    r"(?<![\w.,\u2013\u2014-])(?P<rooms>[1-9]|1\d|20)[ -]комнат[аы]?\b", _FLAGS
+)
+_STANDALONE_TOTAL = re.compile(
+    r"(?m)^[^\w\r\n]*(?:цена|стоимость|ціна|вартість|price|cena)[ \t]*:[ \t]*"
+    r"(?!0)(?:\d{6,7}|(?:\d[ \u00a0])?\d{3}[ \u00a0]\d{3})[ \t]*(?:zł|PLN)[ \t]*\r?$",
+    _FLAGS,
+)
+_NON_SALE = re.compile(
+    r"\b(?:аренд\w*|оренд\w*|wynaj\w*|najem|rent(?:al)?|usługi|ремонт квартир|послуги|"
+    r"advertising services|parking na sprzedaż|sprzedaż garażu)\b",
+    _FLAGS,
+)
 _PIN_FIELD_EMOJI_FLOOR = 0x1F000
 _TEMPLATE_ADDRESS_START = re.compile(
-    r"^(?:(?:ul(?:ica)?|al(?:eja|eje)?|ул(?:ица)?|вул(?:иця)?)\.?\s+"
-    r"|(?:Warszawa|Warsaw|Варшава)\b)",
+    rf"^(?:{_STREET_START}|(?:Warszawa|Warsaw|Варшава)\b)",
     _FLAGS,
 )
 _DISTRICT_PATTERN = re.compile(
@@ -269,13 +291,14 @@ _PARKING_PATTERN = re.compile(
     _FLAGS,
 )
 _STORAGE_PATTERN = re.compile(
-    rf"(?:storage(?: price)?|комора|кладов(?:ая|ка)(?:[ \t]+{_NUMBER}[ \t]*[mм][²2])?"
+    rf"(?:storage(?: price)?|комора|кладов(?:ая|ка)(?:[ \t]+{_NUMBER_BODY}[ \t]*[mм][²2])?"
     rf"|kom[oó]rka lokatorska){_VALUE_SUFFIX}",
     _FLAGS,
 )
 _AREA_PATTERN = re.compile(rf"(?:powierzchnia|area|площа(?:дь)?){_VALUE_SUFFIX}", _FLAGS)
+_AREA_UNIT = r"(?:[mм][²2]|кв\.?[ \t]*м)(?!\w)"
 _AREA_EMOJI_PATTERN = re.compile(
-    rf"\U0001F4D0\ufe0f?\s*(?P<value>{_NUMBER})\s*(?:m[²2]|м[²2]|кв\.?\s*м)",
+    rf"\U0001F4D0\ufe0f?\s*(?P<value>{_NUMBER_BODY})\s*{_AREA_UNIT}",
     _FLAGS,
 )
 _ROOMS_PATTERN = re.compile(
@@ -289,6 +312,20 @@ _DELIVERY_PATTERN = re.compile(
 )
 
 
+def _compact_listing_pin(text: str) -> re.Match[str] | None:
+    """Count a locality pin only in a complete measured, priced room listing."""
+    pin = _LOCALITY_PIN.search(text)
+    if (
+        pin
+        and _AREA_EMOJI_PATTERN.search(text)
+        and _COMPACT_ROOMS.search(text)
+        and _STANDALONE_TOTAL.search(text)
+        and not _NON_SALE.search(text)
+    ):
+        return pin
+    return None
+
+
 def detect_candidate(
     message: RawMessage,
 ) -> CandidateDecision:
@@ -297,6 +334,8 @@ def detect_candidate(
     if message.message_type == "message":
         for rule in _CANDIDATE_RULES:
             match = rule.pattern.search(message.text)
+            if match is None and rule.reason is CandidateReason.LOCATION_MARKER:
+                match = _compact_listing_pin(message.text)
             if match is not None:
                 span = SourceSpan(*match.span())
                 signals.append(
@@ -723,17 +762,18 @@ def _template_line_field[T](
     """Read bounded pin or listing-summary lines without scanning descriptive prose."""
     parsed: list[tuple[T, SourceSpan, str]] = []
     for match in _LOCATION_TEMPLATE_LINE_PATTERN.finditer(text):
-        raw_value = match["value"].strip()
-        if not raw_value.strip(",|").strip() or ord(raw_value[0]) >= _PIN_FIELD_EMOJI_FLOOR:
+        bounded = _pin_line_value(text, match)
+        if bounded is None:
             continue
+        value, span = bounded
         if match["pin"] and not (
-            _TEMPLATE_ADDRESS_START.match(raw_value)
-            or warsaw_district_in(raw_value.split("|")[0].split(",")[0])
-            or nearby_locality(raw_value)
+            _TEMPLATE_ADDRESS_START.match(value)
+            or warsaw_district_in(value.split("|")[0].split(",")[0])
+            or nearby_locality(value)
+            or re.fullmatch(_LOCALITY_STREET, value)
         ):
             continue
-        value, span = _pin_line_value(text, match)
-        mapped = read_value(value) if value else None
+        mapped = read_value(value)
         if mapped is not None:
             parsed.append((mapped, span, "pin" if match["pin"] else "summary"))
     if pins := [item for item in parsed if item[2] == "pin"]:
@@ -761,7 +801,7 @@ def _template_line_field[T](
     )
 
 
-def _pin_line_value(text: str, match: re.Match[str]) -> tuple[str, SourceSpan]:
+def _pin_line_value(text: str, match: re.Match[str]) -> tuple[str, SourceSpan] | None:
     start, end = match.span("value")
     end = min(
         (index for index in range(start, end) if ord(text[index]) >= _PIN_FIELD_EMOJI_FLOOR),
@@ -769,11 +809,11 @@ def _pin_line_value(text: str, match: re.Match[str]) -> tuple[str, SourceSpan]:
     )
     while start < end and text[start].isspace():
         start += 1
-    while end > start and text[end - 1].isspace():
+    while end > start and (text[end - 1].isspace() or text[end - 1] in ",|"):
         end -= 1
-    while end > start and text[end - 1] in ",|":
-        end -= 1
-    while end > start and text[end - 1].isspace():
+    if start == end:
+        return None
+    if end - start > 1 and text[end - 1] == "." and text[end - 2].isdigit():
         end -= 1
     return text[start:end], SourceSpan(start, end)
 
@@ -924,6 +964,11 @@ def _addon_fields(
     )
 
 
+def _area_range(value: str) -> DecimalRange | None:
+    # Separate units only in the parse copy. Spans still refer to the unchanged label.
+    return _decimal_range(re.sub(rf"(?<=\d)(?={_AREA_UNIT})", " ", value, flags=_FLAGS))
+
+
 def _area_field(
     text: str,
     parser_version: str,
@@ -936,7 +981,7 @@ def _area_field(
         "area_sqm",
         parser_version,
         warnings,
-        _decimal_range,
+        _area_range,
     )
     if labeled is not None:
         return labeled
@@ -993,6 +1038,13 @@ def _append_hyphenated_room_tags(
     return parsed
 
 
+def _room_summaries(text: str) -> tuple[re.Match[str], ...]:
+    matches = tuple(_ROOM_SUMMARY_PATTERN.finditer(text))
+    if matches or not _compact_listing_pin(text):
+        return matches
+    return tuple(_COMPACT_ROOMS.finditer(text))
+
+
 def _rooms_field(
     text: str,
     parser_version: str,
@@ -1017,9 +1069,7 @@ def _rooms_field(
 
     # Summary counts are a single stated total, not a list of room-tag options.
     # Keep them separate so disagreements with tags/labels remain conflicts.
-    parsed.extend(
-        _append_hyphenated_room_tags(tuple(_ROOM_SUMMARY_PATTERN.finditer(text)), warnings=warnings)
-    )
+    parsed.extend(_append_hyphenated_room_tags(_room_summaries(text), warnings=warnings))
 
     valid_tag_ranges: list[tuple[IntegerRange, SourceSpan]] = []
     for match in tag_matches:
