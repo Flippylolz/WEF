@@ -74,6 +74,7 @@ class RecurringGeocodeWorker:
     session_factory: async_sessionmaker[AsyncSession]
     channel: TelegramChannelIdentity
     _defer_until: datetime | None = None
+    _next_location_id: UUID | None = None
 
     async def process_once(self) -> RecurringGeocodeCycleResult:
         """Geocode up to one batch of pending locations, deferring on budget errors."""
@@ -100,7 +101,11 @@ class RecurringGeocodeWorker:
 
         pending = await repository.pending_locations()
         cycle_cap = min(self.settings.telegram_recurring_geocode_batch_size, 25)
-        batch = pending[:cycle_cap]
+        start = next(
+            (i for i, item in enumerate(pending) if item.location_id == self._next_location_id),
+            0,
+        )
+        batch = pending[start : start + cycle_cap]
         repair_share = (
             (cycle_cap // 2 if batch else cycle_cap)
             if self.settings.geocode_revalidation_enabled
@@ -116,7 +121,12 @@ class RecurringGeocodeWorker:
                     LimitedGeocoder(budgeted, cycle_cap - repair_share),
                     self.settings,
                 )
-                for item in batch:
+                for index, item in enumerate(batch, start=start):
+                    # Remember the successor before lookup. A persistent failure must
+                    # leave the item pending without blocking every later location.
+                    self._next_location_id = (
+                        pending[index + 1].location_id if index + 1 < len(pending) else None
+                    )
                     try:
                         await resolver(
                             source_query=item.address,
