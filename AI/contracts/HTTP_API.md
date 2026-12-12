@@ -197,6 +197,9 @@ Returns readiness only when the database is reachable and the migration revision
 - Different filter groups combine with AND.
 - Repeated values inside rooms, districts, market types, and content types combine with OR.
 - A stored range matches a requested range when the ranges intersect inclusively.
+- An offer with only a starting price matches when that quoted amount falls
+  inside the requested bounds. It contributes to the price input limits in
+  facets. The offer still reports a null upper price.
 - A null field does not match an active filter for that field.
 - Date filtering uses the same `Offer.published_at` shown in the offer summary. Repost/edit timestamps remain source-history metadata and do not silently move an offer into a newer publication-date range.
 - Only `Offer.visibility=visible`, accepted in-scope locations, and non-null coordinates appear on the public map.

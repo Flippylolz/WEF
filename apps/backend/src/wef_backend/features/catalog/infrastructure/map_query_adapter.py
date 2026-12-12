@@ -23,6 +23,11 @@ if TYPE_CHECKING:
     from sqlalchemy.sql.elements import ColumnElement
 
 
+def highest_advertised_price() -> ColumnElement[int | None]:
+    """Use the quoted start when no upper price was advertised."""
+    return func.coalesce(OfferRow.price_max_minor, OfferRow.price_min_minor)
+
+
 class SQLAlchemyMapQueryAdapter(MapQueryPort):
     """Apply M1 filter semantics and group matches in PostgreSQL."""
 
@@ -141,7 +146,7 @@ class SQLAlchemyMapQueryAdapter(MapQueryPort):
         """Build inclusive overlap predicates for requested numeric ranges."""
         conditions: list[ColumnElement[bool]] = []
         if filters.price_min is not None:
-            conditions.append(OfferRow.price_max_minor >= filters.price_min)
+            conditions.append(highest_advertised_price() >= filters.price_min)
         if filters.price_max is not None:
             conditions.append(OfferRow.price_min_minor <= filters.price_max)
         if filters.area_min is not None:
