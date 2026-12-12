@@ -1,6 +1,9 @@
 name: Dependabot merge controller
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
@@ -19,15 +22,45 @@ permissions:
 jobs:
   merge:
     name: Evaluate and merge
+    # Treat a CI completion only as a wake-up. Re-read all evidence from GitHub.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'pull_request' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         startsWith(github.event.workflow_run.head_branch, 'dependabot/')))
     runs-on: ubuntu-latest
+    outputs:
+      release_sha: ${{ steps.controller.outputs.release_sha }}
     steps:
       - name: Check out default branch only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
 
       - name: Run Dependabot merge controller
+        id: controller
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 scripts/dependabot_merge_controller.py --repository "${GITHUB_REPOSITORY}"
+
+  release:
+    name: Request verification of the merged commit
+    needs: merge
+    if: needs.merge.outputs.release_sha != '' && vars.AUTO_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # A merge using GITHUB_TOKEN does not start push workflows.
+      - name: Dispatch the exact squash through the automatic deployment gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_SHA: ${{ needs.merge.outputs.release_sha }}
+        run: |
+          gh workflow run deploy-production.yml --ref main \
+            -f release_sha="$RELEASE_SHA" -f dependabot_merge=true

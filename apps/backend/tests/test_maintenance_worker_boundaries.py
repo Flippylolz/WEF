@@ -64,6 +64,57 @@ async def test_recurring_batch_limit_still_attempts_later_municipal_matches(
     assert resolve.await_args_list[1].kwargs["location_id"] == items[1].location_id
 
 
+async def test_recurring_outage_resumes_at_next_location_and_retries_failed_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    items = tuple(LocationWorkItem(uuid4(), f"Testowa {n}", "Mokotów") for n in range(3))
+    repository = _FakeRepository(uuid4(), items)
+    monkeypatch.setattr(recurring, "SQLAlchemyCompleteImportRepository", lambda _: repository)
+    resolve = AsyncMock(side_effect=[None, MunicipalUnavailableError(), None, None])
+    refresh = AsyncMock(return_value=(0, 0))
+    monkeypatch.setattr(recurring, "build_location_resolver", lambda *_: resolve)
+    monkeypatch.setattr(recurring.RecurringGeocodeWorker, "_refresh_live_catalog", refresh)
+    worker = _worker()
+
+    with pytest.raises(MunicipalUnavailableError):
+        await worker.process_once()
+    repository.pending = items[1:]
+    result = await worker.process_once()
+    assert result.processed == result.pending == 1
+    repository.pending = (items[1],)
+    assert (await worker.process_once()).processed == 1
+    assert [call.kwargs["location_id"] for call in resolve.await_args_list] == [
+        item.location_id for item in (*items, items[1])
+    ]
+    assert refresh.await_count == 3
+
+
+async def test_recurring_deferred_page_advances_and_handles_removed_successor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    items = tuple(LocationWorkItem(uuid4(), f"Testowa {n}", "Wola") for n in range(5))
+    repository = _FakeRepository(uuid4(), items)
+    monkeypatch.setattr(recurring, "SQLAlchemyCompleteImportRepository", lambda _: repository)
+    resolve = AsyncMock(side_effect=ProviderBatchLimitError())
+    monkeypatch.setattr(recurring, "build_location_resolver", lambda *_: resolve)
+    monkeypatch.setattr(
+        recurring.RecurringGeocodeWorker, "_refresh_live_catalog", AsyncMock(return_value=(0, 0))
+    )
+    worker = _worker()
+    worker.settings = worker.settings.model_copy(
+        update={"telegram_recurring_geocode_batch_size": 2}
+    )
+    for _ in range(2):
+        result = await worker.process_once()
+        assert result.processed == 0
+        assert result.pending == 5
+    repository.pending = items[:4]
+    assert (await worker.process_once()).pending == 4
+    assert [call.kwargs["location_id"] for call in resolve.await_args_list] == [
+        item.location_id for item in (*items[:4], *items[:2])
+    ]
+
+
 @pytest.mark.parametrize("stage", ["geocoding", "revalidation"])
 async def test_recurring_provider_outage_still_publishes_previously_accepted_offers(
     stage: str,
