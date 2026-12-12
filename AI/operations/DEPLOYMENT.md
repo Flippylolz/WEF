@@ -201,6 +201,10 @@ A failed required job blocks merge.
 
 Use deterministic fixtures and ephemeral databases. CI never receives production Telegram sessions, source media, server SSH keys, or the complete export.
 
+The browser matrix uses PostgreSQL 18 with PostGIS 3.6. Mount tmpfs at
+`/var/lib/postgresql` so it contains the versioned data directory. The database
+health check verifies that `PGDATA` is on tmpfs before the seed step can run.
+
 ## Release and deploy workflow
 
 On a successful push to `main`:
