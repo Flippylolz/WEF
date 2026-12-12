@@ -480,3 +480,11 @@ This append-only log records choices made while the owner delegated overnight MV
   are authorized by this merge. Existing source, owner, AI and CI protections stay.
 - Reversal: pause scheduling/application, retain the additive migration/ledgers,
   and use the deployed rollback-compatible preceding image if needed.
+
+## AD-055: Record automated Dependabot merges with a service label
+
+- Time: 2026-12-12.
+- Owner decision: `apply that label with dependabot so we can see what was automerged, this label should be just service, not a bypass, keep ci, freshness etc` in the Codex session investigating the stalled Dependabot queue.
+- Selected approach: supersede the owner-label prerequisite of the original E1-T7 controller. Evaluate open Dependabot PRs after successful CI and during scheduled or manual runs. Label confirmed automated merges with `automerge` for auditability.
+- Scope boundary: [repository rules](../governance/REPOSITORY_RULES.md#dependabot) retain direct patch/minor, verified bot identity, current main, green CI, review, hold and protected squash requirements. A label never grants permission. Manual dependency updates retain the standing [AD-047](#ad-047-authorize-every-pr-to-merge-after-green-ci) policy.
+- Reversal: disable the controller or revert the controller and governance change. Existing receipt labels remain historical evidence.
