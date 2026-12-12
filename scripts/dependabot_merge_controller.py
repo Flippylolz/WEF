@@ -1,4 +1,4 @@
-"""Scheduled Dependabot merge controller (default-branch only; no PR checkout)."""
+"""Merge verified Dependabot updates using default-branch policy and GitHub evidence."""
 
 from __future__ import annotations
 
@@ -18,39 +18,36 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CHECKS_PATH = REPOSITORY_ROOT / ".github" / "dependabot-required-checks.json"
 AUTOMERGE_LABEL = "automerge"
 DEPENDABOT_LOGIN = "dependabot[bot]"
-# gh GraphQL `author.login` is `app/dependabot`; REST commit authors use `dependabot[bot]`.
+# gh GraphQL author.login uses app/dependabot. REST commit identities are GitHub logins.
 DEPENDABOT_AUTHOR_LOGINS = frozenset({DEPENDABOT_LOGIN, "app/dependabot"})
-ALLOWED_COMMITTERS = frozenset({*DEPENDABOT_AUTHOR_LOGINS, "web-flow"})
-DEFAULT_OWNER_ALLOWLIST = frozenset({"Flippylolz"})
-ALLOWED_UPDATE_TYPES = frozenset(
-    {
-        "version-update:semver-patch",
-        "version-update:semver-minor",
-    }
-)
-FROM_TO_RE = re.compile(
-    r"from\s+v?(?P<old>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.]+)?)\s+to\s+v?(?P<new>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.]+)?)",
-    re.IGNORECASE,
-)
-BAD_CHECK_STATES = frozenset(
-    {
-        "PENDING",
-        "QUEUED",
-        "IN_PROGRESS",
-        "WAITING",
-        "REQUESTED",
-        "EXPECTED",
-        "FAILURE",
-        "ERROR",
-        "CANCELLED",
-        "TIMED_OUT",
-        "STALE",
-        "ACTION_REQUIRED",
-        "STARTUP_FAILURE",
-    }
+ALLOWED_COMMITTERS = frozenset({DEPENDABOT_LOGIN, "web-flow"})
+HOLD_LABELS = frozenset(
+    {"hold", "on-hold", "blocked", "do-not-merge", "no-automerge", "do-not-automerge"}
 )
 SUCCESS_CHECK_STATES = frozenset({"SUCCESS", "SKIPPED", "NEUTRAL"})
-
+SHA = re.compile(r"[0-9a-f]{40}")
+# Match the entire machine-generated trailer. A new format requires manual review.
+DEPENDENCY_TRAILER = re.compile(
+    r"(?:- dependency-name: [^\n]+\n"
+    r"  dependency-version: [^\n]+\n"
+    r"  dependency-type: direct:(?:production|development)\n"
+    r"  update-type: version-update:semver-(?:patch|minor)\n"
+    r"(?:  dependency-group: [^\n]+\n)?)+"
+    r"\.\.\.\n\nSigned-off-by: dependabot\[bot\] <support@github\.com>"
+)
+REVIEW_QUERY = """
+query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      headRefOid
+      reviewThreads(first: 100) {
+        nodes { isResolved }
+        pageInfo { hasNextPage }
+      }
+    }
+  }
+}
+"""
 CommandRunner = Callable[[Sequence[str]], str]
 DecisionAction = Literal["merge", "defer", "reject"]
 
@@ -59,27 +56,26 @@ DecisionAction = Literal["merge", "defer", "reject"]
 class Decision:
     action: DecisionAction
     reason: str
+    release_sha: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class PullRequestSnapshot:
-    number: int
-    title: str
     state: str
     is_draft: bool
     base_ref: str
+    base_oid: str
     head_ref: str
     head_oid: str
+    same_repository: bool
     author_login: str
     labels: frozenset[str]
-    mergeable: str | None
-    body: str
+    mergeable: str
+    merge_state: str
+    reviews_clear: bool
     commits: tuple[dict[str, object], ...]
     checks: tuple[dict[str, object], ...]
-    label_events: tuple[dict[str, object], ...]
-    behind_by: int
-    update_types: frozenset[str]
-    dependency_types: frozenset[str]
+    current_base: bool
 
 
 def load_required_checks(path: Path) -> tuple[str, ...]:
@@ -108,152 +104,70 @@ def _run_gh(args: Sequence[str], *, runner: CommandRunner | None = None) -> str:
     return completed.stdout
 
 
-def _parse_semver(value: str) -> tuple[int, int, int] | None:
-    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:[-+].*)?", value)
-    if match is None:
-        return None
-    return int(match.group(1)), int(match.group(2)), int(match.group(3))
-
-
-def classify_semver_update(old: str, new: str) -> str | None:
-    left = _parse_semver(old)
-    right = _parse_semver(new)
-    if left is None or right is None:
-        return None
-    if right[0] != left[0]:
-        return "version-update:semver-major"
-    if right[1] != left[1]:
-        return "version-update:semver-minor"
-    if right[2] != left[2]:
-        return "version-update:semver-patch"
-    return None
-
-
-def infer_update_metadata(
-    title: str, body: str, head_ref: str
-) -> tuple[frozenset[str], frozenset[str]]:
-    """Infer Dependabot update/dependency types without PR checkout."""
-    update_types: set[str] = set()
-    dependency_types: set[str] = {"direct"}
-    text = f"{title}\n{body}"
-    for match in FROM_TO_RE.finditer(text):
-        classified = classify_semver_update(match.group("old"), match.group("new"))
-        if classified is not None:
-            update_types.add(classified)
-    if "patch-minor" in head_ref and not update_types:
-        update_types.add("version-update:semver-patch")
-    if re.search(r"\bmajor\b", head_ref, re.IGNORECASE):
-        update_types.add("version-update:semver-major")
-    if re.search(r"(?i)\bindirect\b", text):
-        dependency_types.add("indirect")
-        dependency_types.discard("direct")
-    return frozenset(update_types), frozenset(dependency_types)
+def _direct_patch_minor(message: str) -> bool:
+    """Require a single Dependabot trailer covering every dependency in the commit."""
+    _, _, trailer = message.strip().partition("\n---\nupdated-dependencies:\n")
+    return DEPENDENCY_TRAILER.fullmatch(trailer) is not None
 
 
 def evaluate_candidate(
     pr: PullRequestSnapshot,
     *,
     required_checks: Sequence[str],
-    owner_allowlist: frozenset[str],
     repository: str,
 ) -> Decision:
     if pr.state != "OPEN":
         return Decision("reject", "pull request is not open")
     if pr.is_draft:
         return Decision("reject", "pull request is draft")
-    if pr.base_ref != "main":
-        return Decision("reject", "base branch is not main")
+    if pr.base_ref != "main" or not pr.same_repository:
+        return Decision("reject", "expected a same-repository pull request into main")
     if pr.author_login not in DEPENDABOT_AUTHOR_LOGINS:
         return Decision("reject", "author is not dependabot[bot]")
     if not pr.head_ref.startswith("dependabot/"):
         return Decision("reject", "head branch does not start with dependabot/")
-    if AUTOMERGE_LABEL not in pr.labels:
-        return Decision("defer", "missing automerge label")
+    if HOLD_LABELS.intersection(label.casefold().replace(" ", "-") for label in pr.labels):
+        return Decision("defer", "merge is on hold")
+    if not pr.reviews_clear:
+        return Decision("defer", "review or conversation resolution is outstanding")
 
-    label_actor = _latest_automerge_label_actor(pr.label_events)
-    if label_actor is None:
-        return Decision("reject", "automerge label actor could not be verified")
-    if label_actor not in owner_allowlist:
-        return Decision("reject", f"automerge label actor {label_actor!r} is not allowlisted")
-
-    if not pr.update_types:
-        return Decision("reject", "could not classify Dependabot update type as patch/minor")
-    if any(item not in ALLOWED_UPDATE_TYPES for item in pr.update_types):
-        return Decision(
-            "reject", f"update types not limited to patch/minor: {sorted(pr.update_types)}"
-        )
-    if "indirect" in pr.dependency_types or "direct" not in pr.dependency_types:
-        return Decision("reject", "update is not a direct dependency update")
-
-    if not pr.commits:
-        return Decision("reject", "commit authorship evidence is missing")
+    if not pr.commits or pr.commits[-1].get("sha") != pr.head_oid:
+        return Decision("reject", "commit evidence does not cover the current head")
     for commit in pr.commits:
-        author = str(commit.get("author_login") or "")
-        committer = str(commit.get("committer_login") or "")
-        if author not in DEPENDABOT_AUTHOR_LOGINS:
-            return Decision("reject", f"commit author {author!r} is not dependabot[bot]")
-        if committer not in ALLOWED_COMMITTERS:
-            return Decision("reject", f"commit committer {committer!r} is not an allowed bot")
+        if commit["author_login"] != DEPENDABOT_LOGIN:
+            return Decision("reject", "commit author is not dependabot[bot]")
+        if commit["committer_login"] not in ALLOWED_COMMITTERS or not commit["verified"]:
+            return Decision("reject", "commit is not verified from an allowed bot")
+        if not _direct_patch_minor(str(commit["message"])):
+            return Decision("reject", "missing or ineligible direct patch/minor metadata")
 
-    if pr.behind_by > 0:
+    if not pr.current_base:
         return Decision(
             "defer", "head does not include current main; waiting for Dependabot rebase"
         )
 
-    check_by_name = {str(check.get("name")): check for check in pr.checks if check.get("name")}
     for required in required_checks:
-        check = check_by_name.get(required)
-        if check is None:
+        matches = [check for check in pr.checks if check.get("name") == required]
+        if not matches:
             return Decision("defer", f"required check {required!r} is missing on head")
-        state = str(check.get("state") or "").upper()
-        if state != "SUCCESS":
-            return Decision("defer", f"required check {required!r} is {state or 'unknown'}")
-
+        for check in matches:
+            state = _status_state(check)
+            if state != "SUCCESS":
+                return Decision("defer", f"required check {required!r} is {state}")
     for check in pr.checks:
-        name = str(check.get("name") or "unknown")
-        state = str(check.get("state") or "").upper()
-        if state in BAD_CHECK_STATES:
-            return Decision("defer", f"check {name!r} is {state}")
-        if state and state not in SUCCESS_CHECK_STATES:
-            return Decision("defer", f"check {name!r} has unexpected state {state}")
+        state = _status_state(check)
+        if state not in SUCCESS_CHECK_STATES:
+            return Decision("defer", f"check {check.get('name')!r} is {state}")
 
-    mergeable = (pr.mergeable or "").upper()
-    if mergeable in {"CONFLICTING", "FALSE"}:
-        return Decision("defer", "pull request has merge conflicts")
-    if mergeable in {"UNKNOWN", ""}:
-        return Decision("defer", "mergeability is not yet known")
-    if mergeable not in {"MERGEABLE", "TRUE"}:
-        return Decision("defer", f"mergeability is {mergeable}")
-
+    if pr.mergeable != "MERGEABLE" or pr.merge_state != "CLEAN":
+        return Decision("defer", "mergeability is not clean")
     return Decision("merge", f"eligible to squash-merge into {repository}@main")
 
 
-def _latest_automerge_label_actor(events: Sequence[Mapping[str, object]]) -> str | None:
-    actor: str | None = None
-    for event in events:
-        if str(event.get("event") or "") != "labeled":
-            continue
-        label = event.get("label")
-        label_name = ""
-        if isinstance(label, Mapping):
-            label_name = str(label.get("name") or "")
-        elif isinstance(label, str):
-            label_name = label
-        if label_name != AUTOMERGE_LABEL:
-            continue
-        actor = str(event.get("actor_login") or "") or None
-    return actor
-
-
 def _status_state(check: Mapping[str, object]) -> str:
-    conclusion = str(check.get("conclusion") or "").upper()
-    status = str(check.get("status") or "").upper()
-    state = str(check.get("state") or "").upper()
-    if conclusion:
-        return conclusion
-    if state:
-        return state
-    return status or "PENDING"
+    return str(
+        check.get("conclusion") or check.get("state") or check.get("status") or "PENDING"
+    ).upper()
 
 
 def _as_mapping(value: object) -> dict[str, object]:
@@ -262,13 +176,40 @@ def _as_mapping(value: object) -> dict[str, object]:
     return {}
 
 
+def _reviews_clear(repository: str, number: int, head: str, runner: CommandRunner | None) -> bool:
+    owner, _, repo = repository.partition("/")
+    response = json.loads(
+        _run_gh(
+            [
+                "api",
+                "graphql",
+                "-f",
+                f"query={REVIEW_QUERY}",
+                "-f",
+                f"owner={owner}",
+                "-f",
+                f"repo={repo}",
+                "-F",
+                f"number={number}",
+            ],
+            runner=runner,
+        )
+    )
+    pull = response["data"]["repository"]["pullRequest"]
+    threads = pull["reviewThreads"]
+    return (
+        pull["headRefOid"] == head
+        and threads["pageInfo"]["hasNextPage"] is False
+        and all(thread["isResolved"] is True for thread in threads["nodes"])
+    )
+
+
 def fetch_pull_request(
     number: int,
     *,
     repository: str,
     runner: CommandRunner | None = None,
 ) -> PullRequestSnapshot:
-    owner, _, repo = repository.partition("/")
     view_raw = _run_gh(
         [
             "pr",
@@ -277,98 +218,64 @@ def fetch_pull_request(
             "--repo",
             repository,
             "--json",
-            "number,title,state,isDraft,baseRefName,headRefName,headRefOid,author,labels,mergeable,body,commits,statusCheckRollup",
+            (
+                "number,state,isDraft,isCrossRepository,baseRefName,baseRefOid,headRefName,headRefOid,"
+                "author,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup"
+            ),
         ],
         runner=runner,
     )
     view = json.loads(view_raw)
-    commits_raw = _run_gh(
-        ["api", f"repos/{owner}/{repo}/pulls/{number}/commits", "--paginate"],
-        runner=runner,
-    )
-    commits_payload = json.loads(commits_raw)
-    events_raw = _run_gh(
-        ["api", f"repos/{owner}/{repo}/issues/{number}/events", "--paginate"],
-        runner=runner,
-    )
-    events_payload = json.loads(events_raw)
-    head_oid = str(view.get("headRefOid") or "")
-    compare_raw = _run_gh(
-        ["api", f"repos/{owner}/{repo}/compare/main...{head_oid}"],
-        runner=runner,
-    )
-    compare = json.loads(compare_raw)
-
-    author = _as_mapping(view.get("author"))
-    labels = frozenset(
-        str(item.get("name"))
-        for item in (view.get("labels") or [])
-        if isinstance(item, dict) and item.get("name")
-    )
-    commits: list[dict[str, object]] = []
-    for item in commits_payload if isinstance(commits_payload, list) else []:
-        if not isinstance(item, dict):
-            continue
-        author_obj = _as_mapping(item.get("author"))
-        committer_obj = _as_mapping(item.get("committer"))
-        author_login = str(author_obj.get("login") or "")
-        committer_login = str(committer_obj.get("login") or "")
-        commits.append(
-            {
-                "sha": item.get("sha"),
-                "author_login": author_login,
-                "committer_login": committer_login,
-            }
+    head = view["headRefOid"]
+    base = view["baseRefOid"]
+    if view["number"] != number or not SHA.fullmatch(head) or not SHA.fullmatch(base):
+        msg = "invalid pull request identity"
+        raise ValueError(msg)
+    commits_payload = json.loads(
+        _run_gh(
+            ["api", f"repos/{repository}/pulls/{number}/commits?per_page=100"],
+            runner=runner,
         )
-
-    checks: list[dict[str, object]] = []
-    for item in view.get("statusCheckRollup") or []:
-        if not isinstance(item, dict):
-            continue
-        checks.append(
-            {
-                "name": item.get("name"),
-                "state": _status_state(item),
-            }
+    )
+    commits: tuple[dict[str, object], ...] = tuple(
+        {
+            "sha": item["sha"],
+            "author_login": _as_mapping(item["author"]).get("login"),
+            "committer_login": _as_mapping(item["committer"]).get("login"),
+            "verified": item["commit"]["verification"]["verified"] is True,
+            "message": item["commit"]["message"],
+        }
+        for item in commits_payload
+    )
+    reviews_clear = view["reviewDecision"] in (None, "", "APPROVED") and _reviews_clear(
+        repository, number, head, runner
+    )
+    compare = json.loads(
+        _run_gh(
+            ["api", f"repos/{repository}/compare/main...{head}"],
+            runner=runner,
         )
-
-    label_events: list[dict[str, object]] = []
-    for item in events_payload if isinstance(events_payload, list) else []:
-        if not isinstance(item, dict):
-            continue
-        actor = _as_mapping(item.get("actor"))
-        label = _as_mapping(item.get("label"))
-        label_events.append(
-            {
-                "event": item.get("event"),
-                "actor_login": actor.get("login"),
-                "label": {"name": label.get("name")},
-            }
-        )
-
-    title = str(view.get("title") or "")
-    body = str(view.get("body") or "")
-    head_ref = str(view.get("headRefName") or "")
-    update_types, dependency_types = infer_update_metadata(title, body, head_ref)
-
+    )
     return PullRequestSnapshot(
-        number=int(view["number"]),
-        title=title,
-        state=str(view.get("state") or "").upper(),
-        is_draft=bool(view.get("isDraft")),
-        base_ref=str(view.get("baseRefName") or ""),
-        head_ref=head_ref,
-        head_oid=head_oid,
-        author_login=str(author.get("login") or ""),
-        labels=labels,
-        mergeable=str(view.get("mergeable") or "") or None,
-        body=body,
-        commits=tuple(commits),
-        checks=tuple(checks),
-        label_events=tuple(label_events),
-        behind_by=int(compare.get("behind_by") or 0),
-        update_types=update_types,
-        dependency_types=dependency_types,
+        state=view["state"],
+        is_draft=view["isDraft"] is not False,
+        base_ref=view["baseRefName"],
+        base_oid=base,
+        head_ref=view["headRefName"],
+        head_oid=head,
+        same_repository=view["isCrossRepository"] is False,
+        author_login=str(_as_mapping(view["author"]).get("login")),
+        labels=frozenset(item["name"] for item in view["labels"]),
+        mergeable=view["mergeable"],
+        merge_state=view["mergeStateStatus"],
+        reviews_clear=reviews_clear,
+        commits=commits,
+        checks=tuple(_as_mapping(check) for check in view["statusCheckRollup"]),
+        current_base=(
+            compare["base_commit"]["sha"] == base
+            and compare["behind_by"] == 0
+            and compare["ahead_by"] == len(commits)
+        ),
     )
 
 
@@ -385,15 +292,18 @@ def list_automerge_pull_numbers(
             "main",
             "--state",
             "open",
-            "--label",
-            AUTOMERGE_LABEL,
+            "--limit",
+            "1000",
             "--json",
-            "number",
+            "number,author",
         ],
         runner=runner,
     )
-    payload = json.loads(raw)
-    return [int(item["number"]) for item in payload if isinstance(item, dict) and "number" in item]
+    return [
+        int(item["number"])
+        for item in json.loads(raw)
+        if _as_mapping(item.get("author")).get("login") in DEPENDABOT_AUTHOR_LOGINS
+    ]
 
 
 def merge_pull_request(
@@ -402,7 +312,7 @@ def merge_pull_request(
     head_oid: str,
     repository: str,
     runner: CommandRunner | None = None,
-) -> None:
+) -> Decision:
     _run_gh(
         [
             "pr",
@@ -417,72 +327,90 @@ def merge_pull_request(
         ],
         runner=runner,
     )
+    receipt = json.loads(_run_gh(["api", f"repos/{repository}/pulls/{number}"], runner=runner))
+    sha = receipt["merge_commit_sha"]
+    if (
+        receipt["merged"] is not True
+        or receipt["head"]["sha"] != head_oid
+        or receipt["base"]["ref"] != "main"
+        or _as_mapping(receipt["merged_by"]).get("login") != "github-actions[bot]"
+        or not SHA.fullmatch(sha)
+    ):
+        return Decision("defer", "could not confirm an automated merge of the verified head")
+    try:
+        _run_gh(
+            [
+                "api",
+                "--method",
+                "POST",
+                f"repos/{repository}/issues/{number}/labels",
+                "-f",
+                f"labels[]={AUTOMERGE_LABEL}",
+            ],
+            runner=runner,
+        )
+    except RuntimeError:
+        return Decision("merge", f"squash-merged at {sha}, receipt label failed", sha)
+    return Decision("merge", f"squash-merged at {sha}", sha)
+
+
+def _process_candidate(
+    number: int,
+    *,
+    repository: str,
+    required_checks: Sequence[str],
+    runner: CommandRunner | None,
+    dry_run: bool,
+) -> Decision:
+    first = fetch_pull_request(number, repository=repository, runner=runner)
+    decision = evaluate_candidate(first, required_checks=required_checks, repository=repository)
+    if decision.action != "merge":
+        return decision
+
+    # Refetch eligibility after every potentially slow validation call.
+    second = fetch_pull_request(number, repository=repository, runner=runner)
+    if (second.head_oid, second.base_oid) != (first.head_oid, first.base_oid):
+        return Decision("reject", "head or base SHA changed before merge")
+    decision = evaluate_candidate(second, required_checks=required_checks, repository=repository)
+    if decision.action != "merge":
+        return decision
+    if dry_run:
+        return Decision("merge", f"dry-run would merge at {second.head_oid}")
+    return merge_pull_request(
+        number, head_oid=second.head_oid, repository=repository, runner=runner
+    )
 
 
 def process_repository(
     *,
     repository: str,
     required_checks: Sequence[str],
-    owner_allowlist: frozenset[str],
     runner: CommandRunner | None = None,
     dry_run: bool = False,
 ) -> list[tuple[int, Decision]]:
     results: list[tuple[int, Decision]] = []
     for number in list_automerge_pull_numbers(repository=repository, runner=runner):
-        first = fetch_pull_request(number, repository=repository, runner=runner)
-        decision = evaluate_candidate(
-            first,
-            required_checks=required_checks,
-            owner_allowlist=owner_allowlist,
-            repository=repository,
-        )
-        if decision.action != "merge":
-            results.append((number, decision))
-            continue
-
-        # Refetch immediately before merge to close label/head/check races.
-        second = fetch_pull_request(number, repository=repository, runner=runner)
-        if second.head_oid != first.head_oid:
-            results.append(
-                (number, Decision("reject", "head SHA changed between evaluation and merge"))
-            )
-            continue
-        decision = evaluate_candidate(
-            second,
-            required_checks=required_checks,
-            owner_allowlist=owner_allowlist,
-            repository=repository,
-        )
-        if decision.action != "merge":
-            results.append((number, decision))
-            continue
-        if dry_run:
-            results.append(
-                (number, Decision("merge", f"dry-run: would merge at {second.head_oid}"))
-            )
-            continue
         try:
-            merge_pull_request(
+            decision = _process_candidate(
                 number,
-                head_oid=second.head_oid,
                 repository=repository,
+                required_checks=required_checks,
                 runner=runner,
+                dry_run=dry_run,
             )
-        except RuntimeError as exc:
-            message = str(exc)
-            if "head" in message.lower() and "match" in message.lower():
-                results.append((number, Decision("reject", "merge refused: head SHA changed")))
-            else:
-                results.append((number, Decision("defer", f"merge failed: {message}")))
-            continue
-        results.append((number, Decision("merge", f"squash-merged at {second.head_oid}")))
+        except (RuntimeError, ValueError, KeyError, TypeError):
+            decision = Decision("defer", "GitHub refused the operation or evidence was incomplete")
+        results.append((number, decision))
+        if decision.release_sha:
+            # main has moved. Wait for fresh Dependabot heads before the next merge.
+            break
     return results
 
 
 def write_step_summary(results: Sequence[tuple[int, Decision]], path: Path | None) -> None:
     lines = ["## Dependabot merge controller", ""]
     if not results:
-        lines.append("No open `automerge`-labeled pull requests.")
+        lines.append("No open Dependabot pull requests into main.")
     for number, decision in results:
         lines.append(f"- PR #{number}: **{decision.action}** — {decision.reason}")
     text = "\n".join(lines) + "\n"
@@ -505,12 +433,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_CHECKS_PATH,
         help="path to required check-name allowlist JSON",
     )
-    parser.add_argument(
-        "--owner",
-        action="append",
-        default=[],
-        help="allowlisted automerge label actor (repeatable; default Flippylolz)",
-    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -519,18 +441,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("repository must be set as owner/name", file=sys.stderr)
         return 2
 
-    owners = frozenset(args.owner) if args.owner else DEFAULT_OWNER_ALLOWLIST
     required = load_required_checks(args.checks_file)
     results = process_repository(
         repository=repository,
         required_checks=required,
-        owner_allowlist=owners,
         dry_run=args.dry_run,
     )
     summary = (
         Path(os.environ["GITHUB_STEP_SUMMARY"]) if os.environ.get("GITHUB_STEP_SUMMARY") else None
     )
     write_step_summary(results, summary)
+    for _, decision in results:
+        if decision.release_sha and (output := os.environ.get("GITHUB_OUTPUT")):
+            with Path(output).open("a", encoding="utf-8") as handle:
+                handle.write(f"release_sha={decision.release_sha}\n")
     return 0
 
 
