@@ -61,6 +61,7 @@ from wef_backend.features.ingestion.infrastructure.fake_telegram_client import (
 )
 from wef_backend.features.ingestion.infrastructure.persistence_adapter import (
     SQLAlchemyIngestionPersistence,
+    _ReplayTarget,
 )
 from wef_backend.features.ingestion.infrastructure.telegram_export import (
     TelegramDesktopExportAdapter,
@@ -102,6 +103,7 @@ class FailingStore(SQLAlchemyIngestionPersistence):
         persistable: PersistableMessage,
         run_id: object | None = None,
         enforce_source_order: bool = False,
+        replay_target: _ReplayTarget | None = None,
     ) -> object:
         """Raise the scripted failure before the message is reconciled."""
         if persistable.raw.external_message_id == self._fail_on_message_id:
@@ -113,6 +115,7 @@ class FailingStore(SQLAlchemyIngestionPersistence):
             persistable=persistable,
             run_id=run_id,  # type: ignore[arg-type]
             enforce_source_order=enforce_source_order,
+            replay_target=replay_target,
         )
 
 

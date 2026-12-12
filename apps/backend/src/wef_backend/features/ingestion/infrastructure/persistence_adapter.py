@@ -181,6 +181,14 @@ class _MessageResult:
 
 
 @dataclass(frozen=True, slots=True)
+class _ReplayTarget:
+    """Keep the backfill tied to the offer and location it inspected."""
+
+    offer_id: UUID
+    preserved_location_id: UUID | None
+
+
+@dataclass(frozen=True, slots=True)
 class _OfferPersistResult:
     """Offer upsert identity used after the persist transaction commits."""
 
@@ -569,7 +577,7 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
             await self._notify_origin_sync(result)
         return receipt
 
-    async def _persist_message(  # noqa: PLR0915 - existing canonical transaction with ordering guard
+    async def _persist_message(  # noqa: PLR0913, PLR0915
         self,
         session: AsyncSession,
         *,
@@ -577,6 +585,7 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
         persistable: PersistableMessage,
         run_id: UUID | None = None,
         enforce_source_order: bool = False,
+        replay_target: _ReplayTarget | None = None,
     ) -> _MessageResult:
         """Reconcile one message and its candidate offer in this transaction."""
         raw = persistable.raw
@@ -732,6 +741,7 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
                 raw=raw,
                 message_id=message_id_for_offer,
                 revision_id=anchor_revision_id,
+                replay_target=replay_target,
             )
             offer_created = persisted.created
             offer_id = persisted.offer_id
@@ -949,7 +959,7 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
             "parser_version": listing.parser_version,
         }
 
-    async def _persist_offer(
+    async def _persist_offer(  # noqa: PLR0913
         self,
         session: AsyncSession,
         *,
@@ -957,17 +967,28 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
         raw: RawMessage,
         message_id: UUID,
         revision_id: UUID,
+        replay_target: _ReplayTarget | None = None,
     ) -> _OfferPersistResult:
         """Upsert the canonical offer and its revision-anchored provenance."""
-        existing_offer_id = await session.scalar(
-            select(OfferSourceRow.offer_id)
-            .where(
-                OfferSourceRow.source_message_id == message_id,
-                OfferSourceRow.relationship == _PRIMARY_RELATIONSHIP,
+        existing_offer_id = (
+            replay_target.offer_id
+            if replay_target
+            else await session.scalar(
+                select(OfferSourceRow.offer_id)
+                .where(
+                    OfferSourceRow.source_message_id == message_id,
+                    OfferSourceRow.relationship == _PRIMARY_RELATIONSHIP,
+                )
+                .limit(1),
             )
-            .limit(1),
         )
-        location_id = await self._resolve_location(session, listing)
+        # Resolving a replacement before restoring a protected pin leaves an
+        # unused location (and potentially a development) for the workers.
+        location_id = (
+            replay_target.preserved_location_id
+            if replay_target and replay_target.preserved_location_id is not None
+            else await self._resolve_location(session, listing)
+        )
         values = self._offer_values(listing, raw, location_id)
         parser_values = _allowlisted_parser_values(values)
         offer_id = existing_offer_id
@@ -979,10 +1000,12 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
                 protected = await self._field_origin_sync.protected_field_names(offer_id)
                 for field_name in protected:
                     values.pop(_FIELD_COLUMNS[field_name], None)
-            existing_visibility = await session.scalar(
-                select(OfferRow.visibility).where(OfferRow.id == offer_id),
-            )
-            if existing_visibility == OfferVisibility.VISIBLE.value:
+            if replay_target and replay_target.preserved_location_id is not None:
+                values.pop("location_id")
+            if replay_target or (
+                await session.scalar(select(OfferRow.visibility).where(OfferRow.id == offer_id))
+                == OfferVisibility.VISIBLE.value
+            ):
                 values.pop("visibility", None)
             await session.execute(
                 update(OfferRow).where(OfferRow.id == offer_id).values(**values),
@@ -1151,7 +1174,6 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
                     select(
                         OfferRow.id,
                         OfferRow.location_id,
-                        OfferRow.visibility,
                         LocationRow.display_name,
                         LocationRow.point.is_not(None).label("has_point"),
                     )
@@ -1191,16 +1213,14 @@ class SQLAlchemyIngestionPersistence(IngestionPersistencePort):
                     run_id=run_id,
                     persistable=PersistableMessage(raw, extraction),
                     enforce_source_order=True,
+                    replay_target=(
+                        _ReplayTarget(
+                            existing.id, existing.location_id if preserve_location else None
+                        )
+                        if existing
+                        else None
+                    ),
                 )
-                if existing:
-                    # Replay does not undo manual hiding or relocate an established
-                    # address. Only an unresolved sentinel can gain newly parsed identity.
-                    preserved: dict[str, object] = {"visibility": existing.visibility}
-                    if preserve_location:
-                        preserved["location_id"] = existing.location_id
-                    await session.execute(
-                        update(OfferRow).where(OfferRow.id == existing.id).values(**preserved)
-                    )
         if result is not None:
             await self._notify_origin_sync(result)
         return outcome

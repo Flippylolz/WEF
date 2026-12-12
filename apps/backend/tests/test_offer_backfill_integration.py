@@ -173,7 +173,9 @@ async def test_dry_run_apply_and_resume_preserve_identity_visibility_and_live_cu
                 {"hash": "0" * 64},
             )
             await session.execute(
-                update(OfferRow).values(visibility="hidden", parser_version="old")
+                update(OfferRow).values(
+                    visibility="hidden", parser_version="old", area_min_sqm=None, area_max_sqm=None
+                )
             )
         replay = await offer_backfill_command.run(
             channel=raw.source.channel_id,
@@ -188,6 +190,8 @@ async def test_dry_run_apply_and_resume_preserve_identity_visibility_and_live_cu
             assert offer.id == offer_id
             assert offer.visibility == "hidden"
             assert offer.location_id == protected_location_id
+            assert offer.area_min_sqm == offer.area_max_sqm == Decimal(area)
+            assert await session.scalar(select(func.count()).select_from(LocationRow)) == 1
             assert offer.price_min_minor == price
             after = (
                 await session.execute(

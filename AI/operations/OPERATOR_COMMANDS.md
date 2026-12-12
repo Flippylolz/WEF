@@ -545,7 +545,11 @@ and its dependency/rollout gates. Add `--apply` for the same
 reviewed page, then resume with `next_after_id`; retain JSON receipts outside Git.
 A page is complete when `exhausted` is true. Never advance past a failed page:
 replay from the previous acknowledged cursor is idempotent. Live checkpoints do
-not move. Deleted/revised sources are fenced; existing known locations and visibility remain preserved. Field-origin
+not move. Backfill checks for deletion and revision changes and preserves the
+visibility of existing offers. It reuses an established or protected location
+without creating an unused replacement address or development. Only an
+unresolved placeholder without a point or protected decision can acquire a
+newly parsed address. Field-origin
 protections and encrypted contact persistence use existing application paths.
 This operator also considers unlinked current source revisions, unlike legacy
 `wef-replay-parser`. Run ordinary location revalidation and media recovery after
