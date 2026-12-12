@@ -11,3 +11,9 @@ The OpenAPI contract and generated TypeScript client remain unchanged. Validate
 with a frozen installation, the normal contract, frontend, build and browser
 checks, and confirm the generated HTML has no remote script sources. To roll
 back, restore the web manifest and workspace lockfile together.
+
+The lockfile aligns the transitive TypeScript ESLint packages with parser
+8.75.0. This removes a second parser and its minimatch 10.2.6 dependency.
+Playwright stays at 1.64.1 after two runs with 1.65.2 reported Firefox page
+crashes in the full-stack journeys. Recheck that upgrade separately against
+all five browser profiles with the existing accessibility and focus checks.
