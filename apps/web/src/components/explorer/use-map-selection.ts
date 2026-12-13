@@ -135,6 +135,9 @@ export function useMapSelection(
   }
 
   function closeOfferDetail() {
+    if (!offerTriggerRef.current?.isConnected) {
+      offerTriggerRef.current = backButtonRef.current;
+    }
     setSelectedOfferId(null);
     setSelectedOfferMatchesFilters(null);
   }

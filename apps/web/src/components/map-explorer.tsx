@@ -21,7 +21,11 @@ import {
 import { useMapCatalog } from "@/components/explorer/use-map-catalog";
 import { useMapSelection } from "@/components/explorer/use-map-selection";
 import { OfferPanel, type OfferState } from "@/components/explorer/offer-panel";
-import { fetchLocationOffers, fetchOfferDetail } from "@/lib/catalog-api";
+import {
+  fetchLocationOffers,
+  fetchOfferDetail,
+  type LocationOfferPage,
+} from "@/lib/catalog-api";
 import { DEFAULT_MAP_SEARCH_STATE } from "@/lib/map-search-params";
 import { useMediaQuery, usePrefersReducedMotion } from "@/lib/use-media-query";
 import { markOfferViewed } from "@/lib/view-history-api";
@@ -145,9 +149,21 @@ export function MapExplorer() {
     favoriteIds,
     toggleFavorite,
   } = useExplorerAccount();
-  const offersQuery = useQuery({
-    queryKey: ["location-offers", selectedId, canonicalSearch],
+  const offersQuery = useQuery<LocationOfferPage>({
+    queryKey: [
+      "location-offers",
+      selectedId,
+      filtersOnlySearch,
+      searchState.bbox,
+    ],
     enabled: selectedId !== null,
+    // Recentering can finish while the drawer is open. Keep the opener
+    // mounted during a viewport refresh, never across locations or filters.
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === selectedId &&
+      query.queryKey[2] === filtersOnlySearch
+        ? previous
+        : undefined,
     queryFn: async ({ signal }) => {
       if (selectedId === null) throw new Error("missing location");
       const result = await fetchLocationOffers(selectedId, mapQueryParams, {

@@ -1,6 +1,7 @@
 import {
   offerPage,
   renderExplorer,
+  setNavigationHref,
   setupMapExplorer,
 } from "./map-explorer.test-support";
 
@@ -66,9 +67,9 @@ describe("map-explorer selection", () => {
   it("rejects forced requests without selected location or offer IDs", async () => {
     const { queryClient } = renderExplorer();
     await screen.findByRole("button", { name: /Synthetic Central Residence/ });
-    const offers = queryClient
-      .getQueryCache()
-      .find({ queryKey: ["location-offers", null, ""] });
+    const offers = queryClient.getQueryCache().find({
+      queryKey: ["location-offers", null, "", catalogApi.DEFAULT_BBOX],
+    });
     const detail = queryClient
       .getQueryCache()
       .find({ queryKey: ["offer-detail", null] });
@@ -122,6 +123,59 @@ describe("map-explorer selection", () => {
     await user.click(await screen.findByRole("button", { name: "select-pin" }));
     await user.click(screen.getByRole("button", { name: "backToResults" }));
     expect(screen.getByRole("region", { name: "listingsLabel" })).toHaveFocus();
+  });
+
+  it("keeps the offer trigger focused when the drawer closes during recentering", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(catalogApi, "fetchOfferDetail").mockResolvedValue({
+      state: "not_found",
+    });
+    const { queryClient } = renderExplorer();
+    await user.click(await screen.findByRole("button", { name: "select-pin" }));
+    const trigger = await screen.findByRole("button", {
+      name: /viewOfferDetails/,
+    });
+    await user.click(trigger);
+    const close = await screen.findByRole("button", { name: "detailClose" });
+
+    // The map's debounced move can finish after the user opens a detail.
+    const refresh =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof catalogApi.fetchLocationOffers>>
+      >();
+    vi.mocked(catalogApi.fetchLocationOffers).mockReturnValueOnce(
+      refresh.promise,
+    );
+    act(() => setNavigationHref("/?bbox=20.8%2C52.1%2C21.2%2C52.3"));
+    await waitFor(() =>
+      expect(catalogApi.fetchLocationOffers).toHaveBeenCalledTimes(2),
+    );
+    await user.click(close);
+    expect(trigger).toHaveFocus();
+    refresh.resolve({ state: "ready", data: offerPage });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("drops outdated offers and focuses Back when the applied filters change", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(catalogApi, "fetchOfferDetail").mockResolvedValue({
+      state: "not_found",
+    });
+    renderExplorer();
+    await user.click(await screen.findByRole("button", { name: "select-pin" }));
+    const trigger = await screen.findByRole("button", {
+      name: /viewOfferDetails/,
+    });
+    await user.click(trigger);
+    const close = await screen.findByRole("button", { name: "detailClose" });
+    vi.mocked(catalogApi.fetchLocationOffers).mockReturnValueOnce(
+      new Promise(() => {}),
+    );
+    act(() => setNavigationHref("/?price_min=80000000"));
+    await waitFor(() => expect(trigger).not.toBeInTheDocument());
+    await user.click(close);
+    expect(screen.getByRole("button", { name: "backToResults" })).toHaveFocus();
   });
 
   it("loads offer detail after explicit offer selection", async () => {

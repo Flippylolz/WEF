@@ -34,7 +34,9 @@ Each offer summary should show fields only when they were parsed with sufficient
 Selecting an offer anywhere on its summary opens a modal detail drawer. The
 gallery, publication date and prices come first. The drawer also includes public
 masked source text, source actions, contact controls and expandable field
-confidence and publication history. Closing it returns focus to the offer.
+confidence and publication history. Closing it returns focus to the offer,
+including while the map recenters. If a refresh removed that offer from the
+selected location, focus returns to Back to results.
 
 The date label must say `Published` or an equivalent localized phrase. The interface must not label imported records as `Available`, `For sale now`, or `Active` without a future authoritative status.
 

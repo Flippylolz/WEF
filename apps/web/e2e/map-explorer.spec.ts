@@ -76,6 +76,42 @@ test.describe("map explorer critical path", () => {
     });
   }
 
+  test("retains the mobile offer button during a slow viewport refresh", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await installSyntheticCatalog(page);
+    await page.goto("/");
+    const button = (name: RegExp) => page.getByRole("button", { name });
+    await button(/Show .*listing/).click();
+    await button(/Synthetic Central Residence/i).click();
+    const opener = button(/View offer details for development/);
+    await opener.click();
+    await expect(button(/Close offer detail/)).toBeVisible();
+
+    const pending = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route("**/api/v1/locations/*/offers?*", async (route) => {
+      pending.resolve();
+      await release.promise;
+      await route.fallback();
+    });
+    // Reproduce the debounced URL update from the map's recenter animation.
+    await page.evaluate(() => {
+      history.replaceState(null, "", "/?bbox=20.8,52.1,21.2,52.3");
+    });
+    await pending.promise;
+    const refreshed = page.waitForResponse("**/api/v1/locations/*/offers?*");
+    try {
+      await page.keyboard.press("Escape");
+      await expect(opener).toBeFocused();
+    } finally {
+      release.resolve();
+      await refreshed;
+    }
+    await expect(opener).toBeFocused();
+  });
+
   test("filters listings from the previous browser visit", async ({ page }) => {
     const priorVisit = "2026-08-26T08:30:00.000Z";
     await page.addInitScript(
