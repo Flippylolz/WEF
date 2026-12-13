@@ -1,7 +1,7 @@
 import { Icon } from "./icons";
 import { LocationAccuracy } from "@/components/location-accuracy";
 import { useTranslations } from "next-intl";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { LocationMapFeature, LocationOfferPage } from "@/lib/catalog-api";
 import {
   formatAdditionalPrice,
@@ -17,9 +17,8 @@ export type OfferState =
       status: "ready";
       data: LocationOfferPage;
       busy: boolean;
-      moreFailed: boolean;
       refreshFailed: boolean;
-      loadMore: () => void;
+      loadMore: () => Promise<"ready" | "error">;
     };
 
 type OfferPanelProps = {
@@ -43,6 +42,9 @@ export function OfferPanel({
 }: OfferPanelProps) {
   const t = useTranslations("map");
   const focusIndex = useRef<number | null>(null);
+  // A successful recenter refreshes the loaded pages, not a failed append.
+  // This panel is keyed by location and filters, so retries stay local.
+  const [moreFailed, setMoreFailed] = useState(false);
   if (offers.status === "loading") {
     return (
       <p className="offer-placeholder" role="status">
@@ -187,7 +189,7 @@ export function OfferPanel({
           );
         })}
       </ul>
-      {offers.moreFailed ? (
+      {moreFailed && !offers.refreshFailed && offers.data.next_cursor ? (
         <p role="alert" className="results-status state-error">
           {t("moreOffersError")}
         </p>
@@ -206,13 +208,16 @@ export function OfferPanel({
             if (document.activeElement === event.currentTarget) {
               focusIndex.current = offers.data.items.length;
             }
-            offers.loadMore();
+            void offers.loadMore().then((status) => {
+              if (status === "error") focusIndex.current = null;
+              setMoreFailed(status === "error");
+            });
           }}
         >
           <Icon name="history" />
           {offers.busy
             ? t("loadingMore")
-            : offers.moreFailed
+            : moreFailed
               ? t("retry")
               : t("loadMoreOffers", {
                   count: offers.data.items.length,

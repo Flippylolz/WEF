@@ -50,7 +50,6 @@ const callbacks = () => ({ onOfferTrigger: vi.fn(), onSelectOffer: vi.fn() });
 const ready = {
   status: "ready",
   busy: false,
-  moreFailed: false,
   refreshFailed: false,
   loadMore: vi.fn(),
 } as const;

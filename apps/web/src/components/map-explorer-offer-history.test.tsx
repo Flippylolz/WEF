@@ -93,6 +93,43 @@ describe("selected location offer history", () => {
     }
   });
 
+  it("keeps a failed append retryable with the fresh cursor after recentering", async () => {
+    const pending = requestPages();
+    const { user, more } = await showHistory();
+    await user.click(more);
+    pending.resolve({ state: "error" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "moreOffersError",
+    );
+
+    const bbox = "20.8,52.1,21.2,52.3";
+    vi.mocked(catalogApi.fetchLocationOffers)
+      .mockResolvedValueOnce({
+        state: "ready",
+        data: { ...firstPage, next_cursor: "v1.new" },
+      })
+      .mockResolvedValueOnce({
+        state: "ready",
+        data: { ...offerPage, items: [...firstPage.items, previous] },
+      });
+    act(() => setNavigationHref("/?bbox=" + bbox));
+    await waitFor(() =>
+      expect(catalogApi.fetchLocationOffers).toHaveBeenCalledTimes(3),
+    );
+    await waitFor(() => expect(more).toHaveAttribute("aria-disabled", "false"));
+    expect(more).toHaveAccessibleName("retry");
+    expect(more).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent("moreOffersError");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Earlier publication")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(catalogApi.fetchLocationOffers).toHaveBeenLastCalledWith(
+      expect.any(String),
+      { bbox, cursor: "v1.new" },
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
   it("does not steal focus if the visitor moved while waiting", async () => {
     const pending = requestPages();
     const { user, more } = await showHistory();

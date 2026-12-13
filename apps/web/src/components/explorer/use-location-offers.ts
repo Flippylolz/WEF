@@ -73,10 +73,13 @@ export function useLocationOffers(
               status: "ready",
               data,
               busy: isFetching || viewportChanged,
-              moreFailed: offersQuery.isFetchNextPageError,
               refreshFailed: offersQuery.isRefetchError,
-              loadMore: () =>
-                void offersQuery.fetchNextPage({ cancelRefetch: false }),
+              loadMore: async () => {
+                const result = await offersQuery.fetchNextPage({
+                  cancelRefetch: false,
+                });
+                return result.isFetchNextPageError ? "error" : "ready";
+              },
             };
   return { offers, retryOffers: () => void refetch() };
 }
