@@ -122,22 +122,30 @@ describe("FavoritesPanel", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("closes from the dialog cancel event", () => {
+  it("dismisses once per backdrop click or cancel and ignores taps inside", async () => {
+    const user = userEvent.setup();
     const onClose = vi.fn();
-    render(
-      <FavoritesPanel
-        open
-        loading={false}
-        items={[]}
-        onClose={onClose}
-        onSelect={() => undefined}
-        onRemove={async () => true}
-      />,
-    );
+    const props = {
+      loading: false,
+      items: [],
+      onClose,
+      onSelect: vi.fn(),
+      onRemove: vi.fn(),
+    };
+    const { rerender } = render(<FavoritesPanel {...props} open />);
     const dialog = screen.getByRole("dialog");
-    dialog.dispatchEvent(
-      new Event("cancel", { bubbles: true, cancelable: true }),
-    );
-    expect(onClose).toHaveBeenCalled();
+    await user.click(screen.getByRole("heading"));
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(dialog);
+    rerender(<FavoritesPanel {...props} open={false} />);
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(dialog).not.toHaveAttribute("open");
+
+    rerender(<FavoritesPanel {...props} open />);
+    const cancel = new Event("cancel", { bubbles: true, cancelable: true });
+    dialog.dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    rerender(<FavoritesPanel {...props} open={false} />);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

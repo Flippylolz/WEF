@@ -61,7 +61,9 @@ describe("AppliedFilterChips", () => {
   it("renders no applied chips and no count for the default state", () => {
     renderChips({});
     expect(countAppliedGroups(DEFAULT_MAP_SEARCH_STATE)).toBe(0);
-    expect(screen.getByRole("button", { name: "moreFilters" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "moreFilters" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /^chipRemove/ }),
     ).not.toBeInTheDocument();

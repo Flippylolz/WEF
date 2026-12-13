@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { LocationAccuracy } from "@/components/location-accuracy";
 import { useTranslations } from "next-intl";
 import type { LocationMapFeature, LocationOfferPage } from "@/lib/catalog-api";
@@ -64,7 +65,7 @@ export function OfferPanel({
 
   return (
     <section className="offer-panel" aria-labelledby="offer-panel-title">
-      <div className="panel-heading">
+      <div className="location-heading">
         <div>
           <p className="eyebrow">{t("selectedEyebrow")}</p>
           <h3 id="offer-panel-title">{location?.display_name}</h3>
@@ -76,6 +77,7 @@ export function OfferPanel({
           })}
         </span>
       </div>
+      <p className="offer-address">{location?.display_address}</p>
       <LocationAccuracy
         accuracy={location?.location_accuracy}
         confidence={location?.confidence}
@@ -135,6 +137,8 @@ export function OfferPanel({
               ) : null}
               <button
                 className="offer-detail-trigger"
+                aria-haspopup="dialog"
+                aria-label={t("viewOfferDetails", { name: offer.display_name })}
                 ref={(node) => onOfferTrigger(offer.id, node)}
                 type="button"
                 onClick={(event) =>
@@ -145,7 +149,8 @@ export function OfferPanel({
                   )
                 }
               >
-                {t("viewOfferDetails", { name: offer.display_name })}
+                {t("viewDetails")}
+                <Icon name="right" />
               </button>
             </li>
           );

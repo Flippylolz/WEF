@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
+import { Icon, Wordmark } from "@/components/explorer/icons";
 import { useFilterOptions } from "@/components/explorer/use-map-catalog";
 import {
   href,
@@ -62,10 +63,7 @@ export function StatisticsPage() {
     <>
       <header className="stats-bar">
         <div className="stats-wrap">
-          <p className="app-title">
-            <span aria-hidden="true">WEF</span>
-            <span>{t("brand")}</span>
-          </p>
+          <Wordmark name={t("brand")} href={href("/", canonicalSearch)} />
           <a href={href("/", canonicalSearch)}>
             <svg
               width="17"
@@ -113,19 +111,7 @@ export function StatisticsPage() {
                 drawer.current!.showModal();
               }}
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 20 20"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path d="M2 6h3m4 0h9M2 14h9m4 0h3" />
-                <circle cx="7" cy="6" r="2" />
-                <circle cx="13" cy="14" r="2" />
-              </svg>
+              <Icon name="filters" />
               {map("filtersButton")}
             </button>
           </div>
@@ -189,6 +175,7 @@ export function StatisticsPage() {
         <div className="filter-drawer-body">
           {editing ? (
             <MapFilterControls
+              onDismiss={() => drawer.current!.close()}
               key={filtersOnlySearch}
               facets={facetsQuery.data ?? null}
               facetsError={facetsQuery.isError}
@@ -204,13 +191,6 @@ export function StatisticsPage() {
               }}
             />
           ) : null}
-          <button
-            type="button"
-            className="stats-cancel"
-            onClick={() => drawer.current!.close()}
-          >
-            {t("cancel")}
-          </button>
         </div>
       </dialog>
     </>

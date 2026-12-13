@@ -7,6 +7,7 @@ import {
   AppliedFilterChips,
   countAppliedGroups,
 } from "@/components/filter-chips";
+import { Icon, Wordmark } from "@/components/explorer/icons";
 import { MapFilterControls } from "@/components/map-filter-controls";
 import { UnmappedListings } from "@/components/explorer/unmapped-listings";
 import { ListingCard } from "@/components/listing-card";
@@ -85,6 +86,7 @@ export function MapExplorer() {
     highlightedLocationId,
     setHighlightedLocationId,
     resultsPanelRef,
+    backButtonRef,
     panelOpen,
     openMobileSheet,
     openMobileFullList,
@@ -97,6 +99,20 @@ export function MapExplorer() {
     closeOfferDetail,
     selectedFeature,
   } = useMapSelection(mapQuery.data?.features, isMobile, announceSelection);
+  // The button that opened the sheet / rail disappears on activation.
+  // Transfer keyboard focus to the corresponding control in the new view.
+  const panelControl = useRef<HTMLButtonElement>(null);
+  const changingPanel = useRef(false);
+  function switchPanel(change: () => void) {
+    changingPanel.current = true;
+    change();
+  }
+  useEffect(() => {
+    if (changingPanel.current) {
+      panelControl.current!.focus({ preventScroll: true });
+      changingPanel.current = false;
+    }
+  }, [panelOpen, mobilePanelMode]);
   const [mapFailed, setMapFailed] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -208,9 +224,21 @@ export function MapExplorer() {
     <section className="map-explorer-shell" aria-label={t("explorerLabel")}>
       <LiveAnnouncement message={liveAnnouncement} />
       <header className="app-bar">
-        <p className="app-title">
-          <span aria-hidden="true">WEF</span>
-        </p>
+        <Wordmark name={t("brand")} href={href("/", canonicalSearch)} />
+        <nav className="app-nav">
+          <a aria-current="page" href={href("/", canonicalSearch)}>
+            <Icon name="map" />
+            {t("mapView")}
+          </a>
+          <a
+            href={href("/statistics", canonicalSearch)}
+            aria-label={t("statistics")}
+          >
+            <Icon name="chart" />
+            <span>{t("statistics")}</span>
+          </a>
+        </nav>
+        <span className="app-bar-spacer" />
         <button
           className="filters-toggle"
           type="button"
@@ -218,31 +246,12 @@ export function MapExplorer() {
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen(true)}
         >
-          {t("filtersButton")}
+          <Icon name="filters" />
+          <span>{t("filtersButton")}</span>
           {appliedFilterCount > 0 ? (
             <span className="filters-toggle-count">{appliedFilterCount}</span>
           ) : null}
         </button>
-        <a
-          href={href("/statistics", canonicalSearch)}
-          className="statistics-link"
-          aria-label={t("statistics")}
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M3 16h14M5 12V8m5 4V3m5 9V6" />
-          </svg>
-          <span>{t("statistics")}</span>
-        </a>
-        <span className="app-bar-spacer" />
         <UserToolbar
           onSelectFavorite={selectLocation}
           onRegisterAuthOpener={registerAuthOpener}
@@ -258,15 +267,56 @@ export function MapExplorer() {
           {isMobile ? (
             <div className="mobile-panel-toolbar">
               {mobilePanelMode === "sheet" ? (
-                <button type="button" onClick={openMobileFullList}>
+                <button
+                  type="button"
+                  onClick={() => switchPanel(openMobileFullList)}
+                >
+                  <Icon name="list" />
                   {t("mobileFullList")}
                 </button>
               ) : null}
-              <button type="button" onClick={closeMobilePanel}>
+              <button
+                type="button"
+                ref={panelOpen ? panelControl : null}
+                onClick={() => switchPanel(closeMobilePanel)}
+              >
+                <Icon name="map" />
                 {t("mobileShowMap")}
               </button>
             </div>
           ) : null}
+          <div className="panel-heading">
+            {selectedId === null ? (
+              <div className="listing-count">
+                <h2>{t("listingCount", { count: effectiveListingCount })}</h2>
+                <span>{t("resultsScope")}</span>
+              </div>
+            ) : (
+              <button
+                ref={backButtonRef}
+                className="back-to-results"
+                type="button"
+                onClick={backToResults}
+              >
+                <Icon name="left" />
+                {t("backToResults")}
+              </button>
+            )}
+            {isMobile ? null : (
+              <button
+                className="sidebar-toggle"
+                type="button"
+                aria-label={t("hidePanel")}
+                title={t("hidePanel")}
+                aria-expanded={sidebarOpen}
+                aria-controls="explorer-sidebar"
+                ref={panelOpen ? panelControl : null}
+                onClick={() => switchPanel(() => setSidebarOpen(false))}
+              >
+                <Icon name="left" />
+              </button>
+            )}
+          </div>
           <AppliedFilterChips
             state={searchState}
             quickFilters={quickFiltersQuery.data ?? []}
@@ -280,35 +330,12 @@ export function MapExplorer() {
 
           {selectedId === null ? (
             <section
+              key="listings"
+              tabIndex={-1}
               ref={resultsPanelRef}
               className="results-panel"
               aria-label={t("listingsLabel")}
             >
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">{t("listingsEyebrow")}</p>
-                  <h2>{t("listingsTitle")}</h2>
-                  <span className="results-scope">{t("resultsScope")}</span>
-                </div>
-                <div className="panel-heading-tools">
-                  <span className="result-count">
-                    {t("listingCount", { count: effectiveListingCount })}
-                  </span>
-                  {isMobile ? null : (
-                    <button
-                      className="sidebar-toggle"
-                      type="button"
-                      aria-label={t("hidePanel")}
-                      title={t("hidePanel")}
-                      aria-expanded={sidebarOpen}
-                      aria-controls="explorer-sidebar"
-                      onClick={() => setSidebarOpen(false)}
-                    >
-                      <ChevronRightIcon />
-                    </button>
-                  )}
-                </div>
-              </div>
               {listingsQuery.isFetching && effectiveListings.length > 0 ? (
                 <p className="results-status" role="status">
                   {t("updating")}
@@ -394,15 +421,11 @@ export function MapExplorer() {
               />
             </section>
           ) : (
-            <section className="results-panel" aria-label={t("locationsLabel")}>
-              <button
-                className="back-to-results"
-                type="button"
-                onClick={backToResults}
-              >
-                <ChevronLeftIcon />
-                {t("backToResults")}
-              </button>
+            <section
+              key={selectedId}
+              className="results-panel"
+              aria-label={t("locationsLabel")}
+            >
               <OfferPanel
                 feature={selectedFeature}
                 offers={offers}
@@ -410,24 +433,14 @@ export function MapExplorer() {
                 onSelectOffer={selectOffer}
                 onOfferTrigger={registerOfferTrigger}
               />
-              {isMobile ? null : (
-                <button
-                  className="sidebar-toggle selected-view-toggle"
-                  type="button"
-                  aria-label={t("hidePanel")}
-                  title={t("hidePanel")}
-                  aria-expanded={sidebarOpen}
-                  aria-controls="explorer-sidebar"
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  <ChevronRightIcon />
-                </button>
-              )}
             </section>
           )}
         </aside>
 
-        <div className="map-region">
+        <div
+          className="map-region"
+          inert={isMobile && mobilePanelMode === "full"}
+        >
           {mapFailed ? (
             <div className="map-fallback" role="status">
               <strong>{t("mapUnavailable")}</strong>
@@ -437,19 +450,25 @@ export function MapExplorer() {
               </button>
             </div>
           ) : map ? (
-            <WarsawMap
-              key="warsaw-map"
-              bbox={searchState.bbox}
-              data={map}
-              selectedId={selectedId}
-              highlightedId={highlightedLocationId}
-              focusTarget={focusTarget}
-              loadingLabel={t("mapLoading")}
-              onSelect={selectLocation}
-              onFailure={() => setMapFailed(true)}
-              onViewportChange={handleViewportChange}
-              reduceMotion={reduceMotion}
-            />
+            <>
+              <WarsawMap
+                key="warsaw-map"
+                bbox={searchState.bbox}
+                data={map}
+                selectedId={selectedId}
+                highlightedId={highlightedLocationId}
+                focusTarget={focusTarget}
+                loadingLabel={t("mapLoading")}
+                onSelect={selectLocation}
+                onFailure={() => setMapFailed(true)}
+                onViewportChange={handleViewportChange}
+                reduceMotion={reduceMotion}
+              />
+              <div className="map-key">
+                <span>{t("buildingPin")}</span>
+                <span>{t("approximatePin")}</span>
+              </div>
+            </>
           ) : (
             <div
               className={`map-fallback${mapQuery.isError ? " state-error" : ""}`}
@@ -474,9 +493,10 @@ export function MapExplorer() {
               title={t("showPanel")}
               aria-expanded={false}
               aria-controls="explorer-sidebar"
-              onClick={() => setSidebarOpen(true)}
+              ref={panelControl}
+              onClick={() => switchPanel(() => setSidebarOpen(true))}
             >
-              <ChevronLeftIcon />
+              <Icon name="right" />
             </button>
           ) : null}
           {isMobile && mobilePanelMode === "map" ? (
@@ -485,7 +505,14 @@ export function MapExplorer() {
               role="region"
               aria-label={t("mobileResultsBarLabel")}
             >
-              <button type="button" onClick={openMobileSheet}>
+              <button
+                type="button"
+                ref={panelControl}
+                aria-expanded={false}
+                aria-controls="explorer-sidebar"
+                onClick={() => switchPanel(openMobileSheet)}
+              >
+                <Icon name="list" />
                 {t("mobileShowListings", { count: effectiveListingCount })}
               </button>
             </div>
@@ -504,21 +531,24 @@ export function MapExplorer() {
         }}
       >
         <div className="filter-drawer-body">
-          <MapFilterControls
-            key={filtersOnlySearch}
-            facets={facetsQuery.data ?? null}
-            facetsError={facetsQuery.isError}
-            facetsLoading={facetsQuery.isPending}
-            state={searchState}
-            onApply={(nextState) => {
-              navigate({ ...nextState, bbox: searchState.bbox }, "push");
-              setFiltersOpen(false);
-            }}
-            onClear={() => {
-              navigate(DEFAULT_MAP_SEARCH_STATE, "push");
-              setFiltersOpen(false);
-            }}
-          />
+          {filtersOpen ? (
+            <MapFilterControls
+              onDismiss={() => setFiltersOpen(false)}
+              key={filtersOnlySearch}
+              facets={facetsQuery.data ?? null}
+              facetsError={facetsQuery.isError}
+              facetsLoading={facetsQuery.isPending}
+              state={searchState}
+              onApply={(nextState) => {
+                navigate({ ...nextState, bbox: searchState.bbox }, "push");
+                setFiltersOpen(false);
+              }}
+              onClear={() => {
+                navigate(DEFAULT_MAP_SEARCH_STATE, "push");
+                setFiltersOpen(false);
+              }}
+            />
+          ) : null}
         </div>
       </dialog>
       <OfferDetailDrawer
@@ -538,41 +568,5 @@ export function MapExplorer() {
         returnFocusRef={offerTriggerRef}
       />
     </section>
-  );
-}
-
-function ChevronLeftIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height="16"
-      stroke="currentColor"
-      strokeWidth="2.25"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
-      width="16"
-    >
-      <path d="m15 6-6 6 6 6" />
-    </svg>
-  );
-}
-
-function ChevronRightIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      fill="none"
-      height="16"
-      stroke="currentColor"
-      strokeWidth="2.25"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      viewBox="0 0 24 24"
-      width="16"
-    >
-      <path d="m9 6 6 6-6 6" />
-    </svg>
   );
 }

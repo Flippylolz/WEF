@@ -36,7 +36,7 @@ const districtFillLayer: LayerProps = {
   type: "fill" as const,
   source: "warsaw-districts",
   paint: {
-    "fill-color": "#3fb950",
+    "fill-color": "#61e2c2",
     "fill-opacity": 0.05,
   },
 };
@@ -46,9 +46,9 @@ const districtLineLayer: LayerProps = {
   type: "line" as const,
   source: "warsaw-districts",
   paint: {
-    "line-color": "#30363d",
-    "line-opacity": 0.85,
-    "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.5, 13, 2.5],
+    "line-color": "#70888e",
+    "line-opacity": 0.52,
+    "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 13, 2],
   },
 };
 
@@ -64,7 +64,7 @@ const districtLabelLayer: LayerProps = {
     "text-letter-spacing": 0.05,
   },
   paint: {
-    "text-color": "#8b949e",
+    "text-color": "#c7d7d9",
     "text-halo-color": "rgba(13, 17, 23, 0.92)",
     "text-halo-width": 1.5,
   },
@@ -76,10 +76,10 @@ const clusterLayer: LayerProps = {
   source: "locations",
   filter: ["has", "point_count"],
   paint: {
-    "circle-color": "#262c36",
-    "circle-radius": ["step", ["get", "point_count"], 20, 10, 26, 50, 34],
-    "circle-stroke-color": "#3fb950",
-    "circle-stroke-width": 2,
+    "circle-color": "#61e2c2",
+    "circle-radius": ["step", ["get", "point_count"], 16, 10, 20, 50, 25],
+    "circle-stroke-color": "rgba(97,226,194,0.27)",
+    "circle-stroke-width": 5,
   },
 };
 
@@ -94,8 +94,9 @@ const clusterCountLayer: LayerProps = {
     // Regular") is not hosted by OpenFreeMap and 404s every glyph range.
     "text-font": ["Noto Sans Regular"],
     "text-size": 13,
+    "text-allow-overlap": true,
   },
-  paint: { "text-color": "#e6edf3" },
+  paint: { "text-color": "#072320" },
 };
 
 const locationLayer: LayerProps = {
@@ -108,22 +109,22 @@ const locationLayer: LayerProps = {
       "case",
       ["!=", ["get", "effective_precision"], "building"],
       "#0d1117",
-      "#3fb950",
+      "#61e2c2",
     ],
     "circle-radius": [
       "interpolate",
       ["linear"],
       ["get", "matching_offer_count"],
       1,
-      9,
+      7,
       5,
-      15,
+      11,
     ],
     "circle-stroke-color": [
       "case",
       ["==", ["get", "effective_precision"], "building"],
       "#0d1117",
-      "#e3b341",
+      "#f7c275",
     ],
     "circle-stroke-width": 2,
   },
@@ -192,6 +193,7 @@ function WebGLWarsawMap({
     }),
     [data],
   );
+  const [overPin, setOverPin] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [mapIdle, setMapIdle] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -404,7 +406,9 @@ function WebGLWarsawMap({
         onError={() => {
           failureHandler.current();
         }}
-        cursor="pointer"
+        onMouseEnter={() => setOverPin(true)}
+        onMouseLeave={() => setOverPin(false)}
+        cursor={overPin ? "pointer" : "grab"}
         trackResize={false}
         attributionControl={false}
       >
@@ -439,7 +443,7 @@ function WebGLWarsawMap({
               paint={{
                 "circle-color": "transparent",
                 "circle-radius": 20,
-                "circle-stroke-color": "#2ea043",
+                "circle-stroke-color": "#fff",
                 "circle-stroke-width": 3,
               }}
             />
@@ -453,7 +457,7 @@ function WebGLWarsawMap({
               paint={{
                 "circle-color": "transparent",
                 "circle-radius": 16,
-                "circle-stroke-color": "#4493f8",
+                "circle-stroke-color": "#fff",
                 "circle-stroke-width": 2,
                 "circle-stroke-opacity": 0.95,
               }}

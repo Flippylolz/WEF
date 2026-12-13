@@ -6,8 +6,9 @@ import type { ReactNode } from "react";
 import { VersionBadge } from "@/components/version-footer";
 import { WebVitalsReporter } from "@/components/web-vitals-reporter";
 
-import "./globals.css";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./globals.css";
+import "./gallery.css";
 
 export const metadata: Metadata = {
   title: {
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0d1117",
+  themeColor: "#101416",
 };
 
 type RootLayoutProps = {

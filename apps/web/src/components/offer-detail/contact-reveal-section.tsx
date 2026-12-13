@@ -11,6 +11,32 @@ type ContactRevealSectionProps = {
   onRequestPasswordChange: () => void;
 };
 
+function ContactValue({ contact }: { contact: RevealedContact }) {
+  const t = useTranslations("map");
+  const { kind, value } = contact;
+  if (kind === "phone") {
+    const number = value.replace(/[\s()-]/g, "");
+    return /^\+?\d{7,15}$/.test(number) ? (
+      <a href={`tel:${number}`}>{value}</a>
+    ) : (
+      value
+    );
+  }
+
+  const handle = value.trim().replace(/^@/, "");
+  if (!/^[a-z][a-z0-9_]{4,31}$/i.test(handle)) return value;
+  return (
+    <a
+      href={`https://t.me/${handle}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={t("opensInNewTab")}
+    >
+      {value}
+    </a>
+  );
+}
+
 export function ContactRevealSection({
   offerId,
   account,
@@ -66,10 +92,12 @@ export function ContactRevealSection({
           <p role="status">{t("detailRevealEmpty")}</p>
         ) : (
           <ul className="offer-detail-contact-list">
-            {contacts.map((contact) => (
-              <li key={`${contact.kind}:${contact.masked_value}`}>
+            {contacts.map((contact, index) => (
+              <li key={index}>
                 <span>{t(`detailRevealKind.${contact.kind}`)}</span>
-                <strong>{contact.value}</strong>
+                <strong>
+                  <ContactValue contact={contact} />
+                </strong>
               </li>
             ))}
           </ul>

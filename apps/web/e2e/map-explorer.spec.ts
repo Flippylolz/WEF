@@ -1,8 +1,81 @@
 import { expect, test } from "@playwright/test";
 
 import { installSyntheticCatalog } from "./helpers/catalog-mocks";
+import { OFFER_ID, offerDetailVerified } from "./synthetic-catalog";
 
 test.describe("map explorer critical path", () => {
+  for (const width of [390, 1280]) {
+    test(`dismisses one dialog at a time and keeps the offer when following links at ${width}px`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await installSyntheticCatalog(page);
+      const website = "https://example.test/plan";
+      await context.route(website, (route) =>
+        route.fulfill({ body: "Floor plan", contentType: "text/html" }),
+      );
+      await page.route(`**/api/v1/offers/${OFFER_ID}`, (route) =>
+        route.fulfill({
+          json: {
+            ...offerDetailVerified,
+            property_type: "apartment",
+            public_source_text: `Plan (${website}).`,
+            media: [
+              {
+                media_asset_id: "photo",
+                media_type: "image",
+                thumbnail_url: "/icon.png?thumb",
+                content_url: "/icon.png?full",
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto("/");
+      const button = (name: string | RegExp) =>
+        page.getByRole("button", { name });
+      if (width === 390) await button(/Show .*listing/).click();
+      const listing = button(/Synthetic Central Residence/i);
+      await listing.click();
+      const offer = button(/View offer details for development/);
+      await offer.click();
+      const photo = button("Open media item 1");
+      await photo.click();
+      const viewer = page.getByRole("dialog", { name: "Offer media viewer" });
+      const image = viewer.getByRole("img");
+      await expect(image).toHaveAttribute("src", "/icon.png?full");
+      await image.click();
+      await expect(viewer).toBeVisible();
+      await page.mouse.click(10, 10);
+      await expect(photo).toBeFocused();
+      await photo.click();
+      await button("Close media viewer").click();
+      await expect(photo).toBeFocused();
+      await photo.click();
+      await page.keyboard.press("Escape");
+      await expect(photo).toBeFocused();
+
+      const reveal = button("Sign in to reveal");
+      await reveal.click();
+      await expect(page.getByLabel(/^Username/)).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(reveal).toBeFocused();
+      const popup = page.waitForEvent("popup");
+      await page.getByRole("link", { name: website }).click();
+      const plan = await popup;
+      await expect(plan).toHaveURL(website);
+      expect(await plan.evaluate(() => window.opener)).toBeNull();
+      await plan.close();
+      await expect(photo).toBeVisible();
+      if (width === 390) await button("Close offer detail").click();
+      else await page.mouse.click(10, 10);
+      await expect(offer).toBeFocused();
+      await button("Back to results").click();
+      await expect(listing).toBeFocused();
+    });
+  }
+
   test("filters listings from the previous browser visit", async ({ page }) => {
     const priorVisit = "2026-08-26T08:30:00.000Z";
     await page.addInitScript(

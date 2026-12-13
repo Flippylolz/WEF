@@ -91,6 +91,14 @@ describe("ListingCard", () => {
     expect(screen.getByText("aiAssistedData")).toBeVisible();
   });
 
+  it("shows identical name and address only once", () => {
+    const { location } = listingFixture();
+    renderCard({
+      location: { ...location, display_address: location.display_name },
+    });
+    expect(screen.getAllByText(location.display_name)).toHaveLength(1);
+  });
+
   it("uses the singular room label for a studio", () => {
     renderCard({ rooms_min: 1, rooms_max: 1 });
     expect(screen.getByText("listingRoom:1")).toBeVisible();

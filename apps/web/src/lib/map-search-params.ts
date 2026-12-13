@@ -8,7 +8,8 @@ export type FilterablePropertyType =
 export type MapLocationQuery =
   operations["queryMapLocations"]["parameters"]["query"];
 
-export const DEFAULT_BBOX = "20.7,52.0,21.4,52.6";
+// Frame the full extent of the 18 district polygons. MapLibre adds screen padding.
+export const DEFAULT_BBOX = "20.85,52.095,21.275,52.37";
 export const DEFAULT_CONTENT_TYPES: ContentType[] = ["development", "unit"];
 const WARSAW_LONGITUDE_RANGE = [20.5, 21.6] as const;
 const WARSAW_LATITUDE_RANGE = [51.8, 52.6] as const;

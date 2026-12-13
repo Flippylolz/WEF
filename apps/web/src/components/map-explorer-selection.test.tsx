@@ -92,16 +92,18 @@ describe("map-explorer selection", () => {
 
     await user.click(screen.getByRole("button", { name: "hidePanel" }));
 
-    // the panel stays mounted for the collapse animation but is inert
+    // The collapsed panel keeps its state but is removed from keyboard traversal.
     expect(sidebar).toHaveAttribute("inert");
     const show = screen.getByRole("button", { name: "showPanel" });
     expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(show).toHaveFocus();
     expect(show.querySelector("svg")).not.toBeNull();
     expect(
       screen.getByRole("button", { name: "hidePanel" }).querySelector("svg"),
     ).not.toBeNull();
 
     await user.click(show);
+    expect(screen.getByRole("button", { name: "hidePanel" })).toHaveFocus();
     expect(sidebar).not.toHaveAttribute("inert");
 
     await user.click(screen.getByRole("button", { name: "select-pin" }));
@@ -112,6 +114,14 @@ describe("map-explorer selection", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "hidePanel" }));
     expect(sidebar).toHaveAttribute("inert");
+  });
+
+  it("focuses results after leaving a map pin with no opening card", async () => {
+    const user = userEvent.setup();
+    renderExplorer();
+    await user.click(await screen.findByRole("button", { name: "select-pin" }));
+    await user.click(screen.getByRole("button", { name: "backToResults" }));
+    expect(screen.getByRole("region", { name: "listingsLabel" })).toHaveFocus();
   });
 
   it("loads offer detail after explicit offer selection", async () => {
@@ -287,11 +297,15 @@ describe("map-explorer selection", () => {
     });
     expect(await screen.findByText("forcedPasswordTitle")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "mobileFullList" }));
+    expect(document.querySelector(".map-region")).toHaveAttribute("inert");
     expect(
       screen.getByRole("button", { name: "mobileShowMap" }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "mobileShowMap" }));
-    expect(screen.getByText("mobileShowListings:1")).toBeInTheDocument();
+    expect(document.querySelector(".map-region")).not.toHaveAttribute("inert");
+    expect(screen.getByText("mobileShowListings:1")).toHaveFocus();
+    await user.click(screen.getByText("mobileShowListings:1"));
+    expect(screen.getByText("mobileShowMap")).toHaveFocus();
     vi.unstubAllGlobals();
   });
 
@@ -458,7 +472,7 @@ describe("map-explorer selection", () => {
     expect(
       await screen.findByText("development · primary"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "backToResults" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "backToResults" })).toHaveFocus();
     expect(
       screen.queryByRole("button", { name: /Synthetic Central Residence/ }),
     ).not.toBeInTheDocument();
@@ -472,8 +486,8 @@ describe("map-explorer selection", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("development · primary")).not.toBeInTheDocument();
     // Focus returns to the card that opened the selected view.
-    expect(document.activeElement?.textContent ?? "").toMatch(
-      /Synthetic Central Residence/,
-    );
+    expect(
+      screen.getByRole("button", { name: /Synthetic Central Residence/ }),
+    ).toHaveFocus();
   });
 });

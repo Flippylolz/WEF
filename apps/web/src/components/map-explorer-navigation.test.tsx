@@ -33,6 +33,20 @@ describe("map-explorer navigation", () => {
     await waitFor(() => expect(dialog).not.toHaveAttribute("open"));
   });
 
+  it("discards unsaved edits when the filters are dismissed", async () => {
+    const user = userEvent.setup();
+    renderExplorer();
+    await openFiltersDrawer(user);
+    const input = () =>
+      screen.getByRole("spinbutton", { name: "minimumPrice" });
+    await user.type(input(), "910000");
+    await user.click(screen.getByRole("button", { name: "closeFilters" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await openFiltersDrawer(user);
+    expect(input()).toHaveValue(null);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
   it("keeps the explorer usable when the browser lacks the native dialog opener", async () => {
     const descriptor = Object.getOwnPropertyDescriptor(
       HTMLDialogElement.prototype,

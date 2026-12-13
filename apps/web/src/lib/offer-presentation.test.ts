@@ -9,6 +9,7 @@ import {
   isSafeExternalUrl,
   mediaAltText,
   pickMediaDisplayUrl,
+  publicSourceHref,
 } from "@/lib/offer-presentation";
 
 describe("offer-presentation", () => {
@@ -27,6 +28,27 @@ describe("offer-presentation", () => {
     expect(isSafeExternalUrl("http://example.test/offer")).toBe(false);
     expect(isSafeExternalUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeExternalUrl(null)).toBe(false);
+    expect(isSafeExternalUrl("https://example.test@other.test/")).toBe(false);
+    expect(isSafeExternalUrl("https://:secret@other.test/")).toBe(false);
+    expect(isSafeExternalUrl("https://example.test\\other.test")).toBe(false);
+    expect(isSafeExternalUrl("https://example.test/\u202eabc")).toBe(false);
+    expect(isSafeExternalUrl("https:///example.test")).toBe(false);
+    expect(isSafeExternalUrl("https://%")).toBe(false);
+  });
+
+  it("keeps contact masks and unverified Telegram links out of public hrefs", () => {
+    expect(publicSourceHref("www.example.test")).toBe(
+      "https://www.example.test",
+    );
+    expect(publicSourceHref("https://example.test/path")).toBe(
+      "https://example.test/path",
+    );
+    expect(publicSourceHref("https://example.test/•••")).toBeNull();
+    expect(publicSourceHref("https://example.test/***")).toBeNull();
+    expect(publicSourceHref("https://t.me/username")).toBeNull();
+    expect(publicSourceHref("https://www.telegram.me./username")).toBeNull();
+    expect(publicSourceHref("https://local")).toBeNull();
+    expect(publicSourceHref("http://example.test")).toBeNull();
   });
 
   it("builds media alt text and prefers content urls", () => {

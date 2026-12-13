@@ -41,15 +41,36 @@ export function formatPublishedDate(value: string) {
   }).format(new Date(value));
 }
 
-export function isSafeExternalUrl(value: string | null | undefined) {
-  if (value === null || value === undefined || value.trim() === "")
-    return false;
+function parseExternalUrl(value: string | null | undefined) {
+  // The URL constructor alone also accepts shorthand, backslashes, embedded
+  // control characters and user information that can disguise the destination.
+  if (!value || !/^https:\/\/[^/]/i.test(value) || /[\s\p{C}\\]/u.test(value))
+    return null;
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:";
+    return parsed.username || parsed.password ? null : parsed;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function isSafeExternalUrl(value: string | null | undefined) {
+  return parseExternalUrl(value) !== null;
+}
+
+export function publicSourceHref(label: string) {
+  const href = /^www\./i.test(label) ? `https://${label}` : label;
+  const parsed = parseExternalUrl(href);
+  // Keep masked spans inert. Telegram actions are reserved for the verified
+  // source and contacts explicitly revealed by the API.
+  if (
+    !parsed ||
+    /•••|\*\*\*/.test(label) ||
+    !parsed.hostname.includes(".") ||
+    /(^|\.)(t\.me|telegram\.(me|dog|org))\.?$/.test(parsed.hostname)
+  )
+    return null;
+  return href;
 }
 
 export function mediaAltText(
