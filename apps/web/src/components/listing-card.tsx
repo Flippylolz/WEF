@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { formatArea, formatPrice, formatRooms } from "@/lib/offer-presentation";
 
 import { Icon } from "./explorer/icons";
@@ -10,6 +11,7 @@ import type { ViewportListing, UnmappedListing } from "@/lib/catalog-api";
 type CatalogListing = ViewportListing | UnmappedListing;
 type ListingCardProps<T extends CatalogListing> = {
   listing: T;
+  children?: ReactNode;
   onMount?: (offerId: string, node: HTMLButtonElement | null) => void;
   selected: boolean;
   highlighted: boolean;
@@ -26,6 +28,7 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
 
 export function ListingCard<T extends CatalogListing>({
   listing,
+  children,
   onMount,
   selected,
   highlighted,
@@ -131,6 +134,7 @@ export function ListingCard<T extends CatalogListing>({
             ★
           </button>
         ) : null}
+        {children}
       </div>
     </li>
   );

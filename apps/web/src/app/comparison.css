@@ -1,0 +1,191 @@
+.location-button-row:has(.listing-compare) .listing-card-footer {
+  min-height: 2rem;
+  padding-right: 6rem;
+}
+
+.listing-compare {
+  position: absolute;
+  inset: auto 0.6rem 0.35rem auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 5.9rem;
+  min-height: 2.75rem;
+  color: var(--secondary);
+  font-size: 0.8rem;
+  font-weight: 580;
+  cursor: pointer;
+}
+
+.listing-compare input {
+  accent-color: var(--accent);
+  width: 1rem;
+  height: 1rem;
+  cursor: inherit;
+}
+
+.listing-compare:hover,
+.listing-compare:has(:checked) {
+  color: var(--accent);
+}
+
+.listing-compare:has(:disabled) {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.comparison-open {
+  flex: none;
+  margin-left: auto;
+  padding-inline: 0.7rem;
+  background: var(--accent-tint);
+  border-color: #347165;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-modal.comparison {
+  width: min(calc(100% - 1.5rem), 60rem);
+}
+
+.comparison .account-modal-panel {
+  gap: 0.75rem;
+  max-height: 91dvh;
+  grid-template-rows: auto auto minmax(8rem, 1fr) auto;
+}
+
+.comparison-body {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.comparison table {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.88rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.comparison thead {
+  background: var(--surface-raised);
+}
+
+@media (min-height: 42rem) {
+  .comparison thead {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.comparison :is(td, th) {
+  text-align: left;
+  padding: 0.4rem 0.7rem;
+  vertical-align: top;
+}
+
+.comparison thead td {
+  width: 8rem;
+}
+
+.comparison thead th {
+  position: relative;
+  padding-bottom: 2.5rem;
+  font-weight: 620;
+}
+
+.comparison thead button {
+  position: absolute;
+  inset: auto auto 0 0;
+  padding-inline: 0.7rem;
+  height: 2.5rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 0.2rem;
+  outline-offset: -4px;
+}
+
+.comparison thead button:hover {
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+
+.comparison small {
+  display: block;
+  color: var(--warning);
+  font-size: 0.75rem;
+  font-weight: normal;
+}
+
+.comparison tbody tr {
+  border-bottom: 1px solid var(--border);
+}
+
+.comparison tbody th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.comparison tbody tr:first-child td {
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 1rem;
+}
+
+.comparison .location-accuracy {
+  display: flex;
+  margin-top: 0.25rem;
+}
+
+.comparison-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Let each row label span the offers so three columns fit on a phone. */
+@media (max-width: 42rem) {
+  .comparison .account-modal-panel {
+    padding: 0.8rem;
+  }
+  .comparison table,
+  .comparison tbody tr:first-child td {
+    font-size: 0.8rem;
+  }
+  .comparison tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .comparison thead td {
+    display: none;
+  }
+  .comparison thead th,
+  .comparison tbody td {
+    flex: 1;
+    min-width: 0;
+    padding: 0.35rem;
+  }
+  .comparison thead th {
+    padding-bottom: 2.5rem;
+  }
+  .comparison thead button {
+    width: 100%;
+    text-align: left;
+    padding-left: 0.35rem;
+  }
+  .comparison tbody th {
+    flex-basis: 100%;
+    font-size: 0.75rem;
+    padding: 0.35rem 0.35rem 0;
+  }
+  .comparison-actions button {
+    flex: 1;
+    font-size: 0.8rem;
+    padding-inline: 0.4rem;
+  }
+}

@@ -80,6 +80,12 @@ Filter semantics:
 - Back to results restores the list position and focuses the listing when it
   still matches. Mobile visitors can switch between the sheet, full list and map.
 - Changing the viewport refreshes results for that bounding box after a short debounce.
+- Visitors can select up to three mapped offers for side-by-side comparison.
+  Selection follows the offer ID, including distinct posts at the same location.
+  The comparison keeps the public summaries as selected across pans and filter
+  changes, with publication dates, ranges, missing values and uncertainty intact.
+  Visitors can remove one offer or clear the comparison. Selection lives only
+  on this map page and does not change favorites, account history or the URL.
 - The interface shows loading, empty, degraded-map, and API-error states without losing filter selections.
 
 ### P-005: Media
