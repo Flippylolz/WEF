@@ -227,15 +227,52 @@ function Insights({ insights }: { insights: Statistics["insights"] }) {
   );
 }
 
+const districtColumns = [
+  ["district", "district"],
+  ["count", "offers"],
+  ["median_sqm_price_minor", "priceHeading"],
+] as const;
+export type DistrictSort = {
+  column: (typeof districtColumns)[number][0];
+  direction: "ascending" | "descending";
+};
+type DistrictSortProps = {
+  sort: DistrictSort;
+  onSort: (sort: DistrictSort) => void;
+};
+
+function rankDistricts(
+  rows: Statistics["districts"],
+  { column, direction }: DistrictSort,
+) {
+  const sign = direction === "ascending" ? 1 : -1;
+  // Keep the API's order for ties. Never rank unassigned offers as a
+  // district or let a missing median look cheaper than an exact price.
+  return rows.toSorted((a, b) => {
+    if (a.district === null || b.district === null)
+      return Number(a.district === null) - Number(b.district === null);
+    if (column === "district")
+      return sign * a.district.localeCompare(b.district, "pl");
+    const left = a[column];
+    const right = b[column];
+    if (left === null || right === null)
+      return Number(left === null) - Number(right === null);
+    return sign * (left - right);
+  });
+}
+
 function DistrictChart({
   rows,
   onDistrict,
-}: {
+  sort,
+  onSort,
+}: DistrictSortProps & {
   rows: Statistics["districts"];
   onDistrict: (name: string) => void;
 }) {
   const t = useTranslations("statistics");
   const [expanded, setExpanded] = useState(false);
+  const ranked = rankDistricts(rows, sort);
   const max = Math.max(...rows.map((row) => row.count));
   return (
     <section
@@ -244,16 +281,41 @@ function DistrictChart({
     >
       <h2 id="districts-title">{t("districts")}</h2>
       <p>{t("districtHint")}</p>
-      <table>
+      <table aria-labelledby="districts-title">
         <thead>
           <tr>
-            <th scope="col">{t("district")}</th>
-            <th scope="col">{t("offers")}</th>
-            <th scope="col">{t("priceHeading")}</th>
+            {districtColumns.map(([column, label]) => {
+              const active = sort.column === column;
+              const ascending = sort.direction === "ascending";
+              const nextDescending = active ? ascending : column === "count";
+              return (
+                <th
+                  key={column}
+                  scope="col"
+                  aria-sort={active ? sort.direction : undefined}
+                >
+                  <button
+                    type="button"
+                    aria-label={t("sortBy", { label: t(label) })}
+                    onClick={() =>
+                      onSort({
+                        column,
+                        direction: nextDescending ? "descending" : "ascending",
+                      })
+                    }
+                  >
+                    {t(label)}
+                    <span aria-hidden="true">
+                      {active ? (ascending ? "↑" : "↓") : "↕"}
+                    </span>
+                  </button>
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {(expanded ? rows : rows.slice(0, 6)).map(
+          {(expanded ? ranked : ranked.slice(0, 6)).map(
             ({ district, count, median_sqm_price_minor, sqm_count }) => (
               <tr key={district}>
                 <th scope="row">
@@ -300,7 +362,13 @@ function DistrictChart({
   );
 }
 
-function RoomChart({ rows }: { rows: Statistics["rooms"] }) {
+function RoomChart({
+  rows,
+  onRooms,
+}: {
+  rows: Statistics["rooms"];
+  onRooms: (rooms: number) => void;
+}) {
   const t = useTranslations("statistics");
   const max = Math.max(...rows.map((row) => row.count));
   return (
@@ -311,9 +379,22 @@ function RoomChart({ rows }: { rows: Statistics["rooms"] }) {
         {rows.map(({ rooms, count }) => (
           <div key={rooms}>
             <dt>
-              {rooms === null
-                ? t("unknownRooms")
-                : t("roomLabel", { count: rooms })}
+              {rooms === null ? (
+                t("unknownRooms")
+              ) : rooms > 20 ? (
+                // RoomValue in the catalog query accepts at most 20.
+                t("roomLabel", { count: rooms })
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t("filterBy", {
+                    name: t("roomLabel", { count: rooms }),
+                  })}
+                  onClick={() => onRooms(rooms)}
+                >
+                  {t("roomLabel", { count: rooms })}
+                </button>
+              )}
             </dt>
             <dd className="stats-rank">
               <span aria-hidden="true">
@@ -331,9 +412,13 @@ function RoomChart({ rows }: { rows: Statistics["rooms"] }) {
 export function StatisticsDashboard({
   data,
   onDistrict,
-}: {
+  onRooms,
+  sort,
+  onSort,
+}: DistrictSortProps & {
   data: Statistics;
   onDistrict: (name: string) => void;
+  onRooms: (rooms: number) => void;
 }) {
   const t = useTranslations("statistics");
   return (
@@ -342,8 +427,13 @@ export function StatisticsDashboard({
       <div className="stats-grid">
         <MonthlyChart key={data.monthly.length} rows={data.monthly} />
         <Insights insights={data.insights} />
-        <DistrictChart rows={data.districts} onDistrict={onDistrict} />
-        <RoomChart rows={data.rooms} />
+        <DistrictChart
+          rows={data.districts}
+          onDistrict={onDistrict}
+          sort={sort}
+          onSort={onSort}
+        />
+        <RoomChart rows={data.rooms} onRooms={onRooms} />
       </div>
       <details className="stats-method">
         <summary>{t("method")}</summary>

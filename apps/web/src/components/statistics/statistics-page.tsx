@@ -13,7 +13,7 @@ import {
 import { collectChips, countAppliedGroups } from "@/components/filter-chips";
 import { MapFilterControls } from "@/components/map-filter-controls";
 import { fetchStatistics } from "@/lib/catalog-api";
-import { StatisticsDashboard } from "./statistics-dashboard";
+import { StatisticsDashboard, type DistrictSort } from "./statistics-dashboard";
 
 export function StatisticsPage() {
   const t = useTranslations("statistics");
@@ -38,6 +38,11 @@ export function StatisticsPage() {
   });
   const drawer = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(false);
+  // The dashboard unmounts while a different filter selection loads.
+  const [districtSort, setDistrictSort] = useState<DistrictSort>({
+    column: "count",
+    direction: "descending",
+  });
   const districts = searchState.districts;
   const options = new Set([
     ...(facetsQuery.data?.districts ?? []),
@@ -160,7 +165,15 @@ export function StatisticsPage() {
             <p>{t("emptyHint")}</p>
           </div>
         ) : (
-          <StatisticsDashboard data={query.data} onDistrict={chooseDistrict} />
+          <StatisticsDashboard
+            data={query.data}
+            sort={districtSort}
+            onSort={setDistrictSort}
+            onDistrict={chooseDistrict}
+            onRooms={(rooms) =>
+              navigate({ ...searchState, rooms: [rooms] }, "push")
+            }
+          />
         )}
       </div>
       <dialog

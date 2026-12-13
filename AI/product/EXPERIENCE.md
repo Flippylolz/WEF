@@ -195,8 +195,16 @@ semantics from P-003 and P-010. It follows the [statistics contract](../contract
   viewport and applies the latest filters. Changing zoom never changes a
   catalog-wide statistic.
 - Visitors can narrow the results with the shared filter form or by selecting
-  a district, remove one filter, clear all, and revisit selections with
-  browser history. All figures reflect the same selection.
+  a district or room count, remove one filter, clear all, and revisit selections
+  with browser history. A room selection replaces the room filter and keeps
+  other filters intact. The chart groups exact unit counts. The filter also
+  matches ranges, which remain under Unspecified.
+- Visitors can sort the full district table by name, offer count or median
+  price per square metre in either direction before expanding the first six
+  rows. Ties keep their original order. Unassigned offers stay last and
+  districts without a median follow priced districts when sorting by price.
+  The order survives filter changes on this page and resets on reload.
+  Sorting leaves filters, figures and the map link unchanged.
 - Show offer count, median asking price, median price per square metre and
   median area. Show each median's sample size. Ranges and starting prices can
   match filters but cannot supply an exact price.

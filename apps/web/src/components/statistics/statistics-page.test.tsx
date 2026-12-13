@@ -137,6 +137,110 @@ describe("catalog statistics", () => {
     expect(api.fetchViewportListings).not.toHaveBeenCalled();
   });
 
+  it("ranks all districts before truncation and keeps ties stable and gaps last", async () => {
+    const samples: [string | null, number, number | null][] = [
+      ["Wola", 8, 2030000],
+      ["Mokotów", 5, null],
+      ["Śródmieście", 4, 2222000],
+      ["Targówek", 3, 1700000],
+      ["Ursus", 3, 1700000],
+      ["Bemowo", 2, null],
+      ["Ochota", 1, 1520000],
+      [null, 9, 900000],
+    ];
+    const districts = samples.map(([district, count, median]) => ({
+      district,
+      count,
+      median_sqm_price_minor: median,
+      sqm_count: median === null ? 0 : 1,
+    }));
+    const { user, stats, start } = setup("/statistics?rooms=2", {
+      ...data,
+      districts,
+    });
+    start();
+    const table = within(await screen.findByRole("table"));
+    const rows = () =>
+      table.getAllByRole("rowheader").map((row) => row.textContent);
+    const sort = (label: string) =>
+      table.getByRole("button", { name: "sortBy:" + label });
+    const count = sort("offers");
+    const price = sort("priceHeading");
+    const name = sort("district");
+    expect(count.closest("th")).toHaveAttribute("aria-sort", "descending");
+    expect(rows()).not.toContain("Ochota");
+    await user.click(price);
+    expect(count.closest("th")).not.toHaveAttribute("aria-sort");
+    expect(price.closest("th")).toHaveAttribute("aria-sort", "ascending");
+    expect(rows()).toEqual([
+      "Ochota",
+      "Targówek",
+      "Ursus",
+      "Wola",
+      "Śródmieście",
+      "Mokotów",
+    ]);
+    await user.keyboard("{Enter}");
+    expect(price.closest("th")).toHaveAttribute("aria-sort", "descending");
+    await user.click(screen.getByText("allRows:8"));
+    expect(rows()).toEqual([
+      "Śródmieście",
+      "Wola",
+      "Targówek",
+      "Ursus",
+      "Ochota",
+      "Mokotów",
+      "Bemowo",
+      "unknownDistrict",
+    ]);
+    await user.click(name);
+    expect(rows()).toEqual([
+      "Bemowo",
+      "Mokotów",
+      "Ochota",
+      "Śródmieście",
+      "Targówek",
+      "Ursus",
+      "Wola",
+      "unknownDistrict",
+    ]);
+    await user.click(name);
+    expect(rows()[0]).toBe("Wola");
+    expect(rows().at(-1)).toBe("unknownDistrict");
+    await user.click(count);
+    expect(rows()[0]).toBe("Wola");
+    await user.click(count);
+    expect(rows()[0]).toBe("Ochota");
+    expect(rows().at(-1)).toBe("unknownDistrict");
+    expect(stats).toHaveBeenCalledTimes(1);
+    expect(navigation.search).toBe("rooms=2");
+    expect(districts[0].district).toBe("Wola");
+  });
+
+  it("filters by a single supported room count and preserves the map view and other filters", async () => {
+    const { user, stats, start } = setup(
+      "/statistics?bbox=20.9,52.1,21.2,52.3&district=Wola&rooms=2&rooms=3",
+      { ...data, rooms: [...data.rooms, { rooms: 21, count: 1 }] },
+    );
+    start();
+    const chart = within(await screen.findByRole("region", { name: "rooms" }));
+    expect(chart.getByText("unknownRooms").closest("button")).toBeNull();
+    expect(chart.getByText("roomLabel:21").closest("button")).toBeNull();
+    await user.click(chart.getByText("roomLabel:3"));
+    expect(stats).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rooms: [3], district: ["Wola"] }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    const params = new URLSearchParams(navigation.search);
+    expect(params.getAll("rooms")).toEqual(["3"]);
+    expect(params.get("bbox")).toBe("20.9,52.1,21.2,52.3");
+    expect(screen.getByRole("link", { name: "back" })).toHaveAttribute(
+      "href",
+      "/?" + navigation.search,
+    );
+    expect(navigation.push).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps drill-downs, chip removal and the return link synchronized with the URL", async () => {
     const { user, start } = setup(
       "/statistics?bbox=20.9,52.1,21.2,52.3&district=Wola&district=Ursus&rooms=2",
