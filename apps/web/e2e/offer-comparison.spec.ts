@@ -40,17 +40,42 @@ const listings = ["Park West", "River House", "Central Court"].map(
   }),
 );
 
+test.beforeEach(async ({ page }) => {
+  await installSyntheticCatalog(page);
+  await page.route("**/api/v1/listings?*", (route) =>
+    route.fulfill({
+      json: { items: listings, matching_count: 3, next_cursor: null },
+    }),
+  );
+});
+
+test("releases comparison modal focus when resizing hides the results panel", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto("/");
+  const choice = page.getByRole("checkbox", { name: "Compare Park West" });
+  await choice.check();
+  const opener = page.getByRole("button", { name: "Compare 1 of 3 offers" });
+  await opener.click();
+  await expect(
+    page.getByRole("dialog", { name: "Compare offers" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 850 });
+  await expect(page.locator("#explorer-sidebar")).toHaveAttribute("inert", "");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.getByRole("button", { name: /Show .*listing/ }).click();
+  await expect(choice).toBeChecked();
+  await opener.click();
+  await page.getByRole("button", { name: "Close comparison" }).click();
+  await expect(opener).toBeFocused();
+});
+
 for (const width of [320, 390, 1280]) {
   test(`compares mapped offers and restores keyboard focus at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 850 });
-    await installSyntheticCatalog(page);
-    await page.route("**/api/v1/listings?*", (route) =>
-      route.fulfill({
-        json: { items: listings, matching_count: 3, next_cursor: null },
-      }),
-    );
     await page.goto("/");
     const button = (name: string | RegExp) =>
       page.getByRole("button", { name });

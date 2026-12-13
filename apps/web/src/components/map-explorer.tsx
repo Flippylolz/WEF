@@ -293,7 +293,7 @@ export function MapExplorer() {
                 {t("backToResults")}
               </button>
             )}
-            {selectedId === null && compared.length > 0 ? (
+            {panelOpen && selectedId === null && compared.length > 0 ? (
               <OfferComparison
                 items={compared}
                 onChange={setCompared}
