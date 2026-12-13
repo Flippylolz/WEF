@@ -11,6 +11,7 @@ import {
   formatRooms,
   isSafeExternalUrl,
 } from "@/lib/offer-presentation";
+import { SourceText } from "./source-text";
 import { ContactRevealSection } from "./contact-reveal-section";
 
 // Parser extraction field names (e2-v7) mapped to i18n keys. Fields outside
@@ -58,9 +59,13 @@ export function OfferDetailContent({
 
   return (
     <div className="offer-detail-body">
+      <section aria-label={t("detailMediaLabel")}>
+        <h3 className="sr-only">{t("detailMediaLabel")}</h3>
+        <OfferMediaGallery detail={detail} media={detail.media} />
+      </section>
       <section aria-label={t("detailPublicationLabel")}>
-        <h3>{t("detailPublicationLabel")}</h3>
         <p className="offer-detail-published">
+          <span>{t("detailPublicationLabel")}</span>{" "}
           <time dateTime={detail.published_at}>
             {formatPublishedDate(detail.published_at)}
           </time>
@@ -75,6 +80,14 @@ export function OfferDetailContent({
 
       <dl className="offer-detail-fields">
         <DetailRow
+          label={t("apartmentPrice")}
+          value={formatPrice(
+            detail.price_min_minor ?? null,
+            detail.price_max_minor ?? null,
+          )}
+        />
+
+        <DetailRow
           label={t("contentTypeLabel")}
           value={t(`contentType.${detail.content_type}`)}
         />
@@ -85,13 +98,6 @@ export function OfferDetailContent({
         <DetailRow
           label={t("propertyTypeLabel")}
           value={t(`propertyType.${detail.property_type}`)}
-        />
-        <DetailRow
-          label={t("apartmentPrice")}
-          value={formatPrice(
-            detail.price_min_minor ?? null,
-            detail.price_max_minor ?? null,
-          )}
         />
         <DetailRow
           label={t("parkingPrice")}
@@ -151,9 +157,57 @@ export function OfferDetailContent({
         </section>
       ) : null}
 
+      <section aria-label={t("detailSourceTextLabel")}>
+        <h3>{t("detailSourceTextLabel")}</h3>
+        <SourceText text={detail.public_source_text} />
+      </section>
+
+      <section aria-label={t("detailSourceActionLabel")}>
+        {verifiedLink ? (
+          <a
+            className="offer-detail-telegram-link"
+            href={verifiedLink}
+            title={t("opensInNewTab")}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            {t("detailOpenTelegram")}
+            <svg
+              aria-hidden="true"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M6 18 18 6M6 6h12v12" />
+            </svg>
+          </a>
+        ) : (
+          <p className="offer-detail-source-fallback">
+            {detail.source_message_id
+              ? t("detailSourceFallbackWithId", {
+                  id: detail.source_message_id,
+                  date: formatPublishedDate(detail.published_at),
+                })
+              : t("detailSourceFallback", {
+                  date: formatPublishedDate(detail.published_at),
+                })}
+          </p>
+        )}
+      </section>
+      <ContactRevealSection
+        key={`${detail.id}:${account?.id ?? "anon"}`}
+        offerId={detail.id}
+        account={account}
+        onRequestSignIn={onRequestSignIn}
+        onRequestPasswordChange={onRequestPasswordChange}
+      />
+
       {detail.field_confidence.length > 0 ? (
-        <section aria-label={t("detailConfidenceLabel")}>
-          <h3>{t("detailConfidenceLabel")}</h3>
+        <details>
+          <summary>{t("detailConfidenceLabel")}</summary>
           <ul className="offer-detail-confidence">
             {detail.field_confidence.map((entry) => {
               const labelKey = detailFieldLabelKeys[entry.field];
@@ -165,25 +219,12 @@ export function OfferDetailContent({
               );
             })}
           </ul>
-        </section>
+        </details>
       ) : null}
 
-      <section aria-label={t("detailSourceTextLabel")}>
-        <h3>{t("detailSourceTextLabel")}</h3>
-        <p className="offer-detail-source-text">{detail.public_source_text}</p>
-      </section>
-
-      <ContactRevealSection
-        key={`${detail.id}:${account?.id ?? "anon"}`}
-        offerId={detail.id}
-        account={account}
-        onRequestSignIn={onRequestSignIn}
-        onRequestPasswordChange={onRequestPasswordChange}
-      />
-
       {detail.source_history.length > 0 ? (
-        <section aria-label={t("detailSourceHistoryLabel")}>
-          <h3>{t("detailSourceHistoryLabel")}</h3>
+        <details>
+          <summary>{t("detailSourceHistoryLabel")}</summary>
           <ol className="offer-detail-history">
             {detail.source_history.map((entry) => (
               <li key={entry.source_message_id}>
@@ -201,37 +242,8 @@ export function OfferDetailContent({
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       ) : null}
-
-      <section aria-label={t("detailMediaLabel")}>
-        <h3>{t("detailMediaLabel")}</h3>
-        <OfferMediaGallery detail={detail} media={detail.media} />
-      </section>
-
-      <section aria-label={t("detailSourceActionLabel")}>
-        {verifiedLink ? (
-          <a
-            className="offer-detail-telegram-link"
-            href={verifiedLink}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {t("detailOpenTelegram")}
-          </a>
-        ) : (
-          <p className="offer-detail-source-fallback">
-            {detail.source_message_id
-              ? t("detailSourceFallbackWithId", {
-                  id: detail.source_message_id,
-                  date: formatPublishedDate(detail.published_at),
-                })
-              : t("detailSourceFallback", {
-                  date: formatPublishedDate(detail.published_at),
-                })}
-          </p>
-        )}
-      </section>
     </div>
   );
 }

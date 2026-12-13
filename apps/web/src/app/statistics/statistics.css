@@ -6,12 +6,12 @@ body:has(.statistics) {
 }
 .app-content:has(.statistics) + .version-badge {
   position: static;
-  align-self: center;
-  margin-bottom: 1.5rem;
+  width: fit-content;
+  margin: 0 auto 1.5rem;
 }
 .statistics {
-  --soft: #a4afbd;
-  --green: #63d68b;
+  --soft: var(--muted);
+  --green: var(--accent);
   --blue: #70b6ff;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
@@ -54,20 +54,13 @@ body:has(.statistics) {
 .stats-bar > div {
   min-height: 3.75rem;
 }
-.stats-bar .app-title span + span {
-  border-left: 1px solid #49515b;
-  padding-left: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 550;
-  letter-spacing: 0;
-}
-.stats-bar a {
+.stats-bar a:not(.app-title) {
   font-size: 0.875rem;
   color: var(--foreground);
   text-decoration: none;
   min-height: 2.5rem;
 }
-.stats-bar a:hover,
+.stats-bar a:not(.app-title):hover,
 .stats-districts button:hover,
 .stats-clear:hover {
   text-decoration: underline;
@@ -96,13 +89,12 @@ body:has(.statistics) {
   margin-top: 0.4rem;
 }
 .stats-tools select,
-.stats-filter,
-.stats-cancel {
+.stats-filter {
   font: inherit;
   font-size: 0.9rem;
   background: var(--surface);
   color: var(--foreground);
-  border: 1px solid #54606f;
+  border: 1px solid var(--control);
   border-radius: 0.5rem;
   min-height: 2.6rem;
   padding: 0.55rem 0.9rem;
@@ -116,14 +108,11 @@ body:has(.statistics) {
   font-weight: 600;
 }
 .stats-filter:hover,
-.stats-tools select:hover,
-.stats-cancel:hover {
+.stats-tools select:hover {
   background: var(--surface-hover);
   border-color: var(--soft);
 }
-.stats-cancel {
-  margin: 0.8rem;
-}
+
 .stats-applied {
   align-items: center;
 }
@@ -227,7 +216,7 @@ body:has(.statistics) {
 }
 .stats-switch button[aria-pressed="true"] {
   color: var(--foreground);
-  background: #303943;
+  background: var(--surface-hover);
 }
 .stats-scroll {
   padding-bottom: 0.25rem;
@@ -281,7 +270,7 @@ body:has(.statistics) {
 }
 .stats-column span {
   width: min(55%, 3rem);
-  background: linear-gradient(to bottom, #60d992, #27985b);
+  background: linear-gradient(to bottom, var(--accent), #238f80);
   position: relative;
   border-radius: 0.32rem 0.32rem 0 0;
 }
@@ -429,9 +418,7 @@ body:has(.statistics) {
   .stats-wrap {
     width: calc(100% - 1.5rem);
   }
-  .stats-bar .app-title span + span {
-    display: none;
-  }
+
   .stats-tools {
     width: 100%;
   }

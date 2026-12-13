@@ -1,9 +1,10 @@
 "use client";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useRef } from "react";
 import type { Account } from "@/lib/auth-api";
 import type { OfferDetail } from "@/lib/catalog-api";
+import { Icon } from "./explorer/icons";
 import { OfferDetailContent } from "@/components/offer-detail/offer-detail-content";
 
 export type OfferDetailDrawerProps = {
@@ -34,50 +35,41 @@ export function OfferDetailDrawer({
   const t = useTranslations("map");
   const titleId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const wasOpen = useRef(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const visible = open && offerId !== null;
 
+  // The list can refresh and replace the opener while the offer is open.
+  const restoreFocus = useEffectEvent(() => {
+    returnFocusRef.current?.focus({ preventScroll: true });
+  });
   useEffect(() => {
-    if (open) {
-      closeButtonRef.current?.focus();
-      wasOpen.current = true;
-      return;
-    }
-    if (wasOpen.current) {
-      returnFocusRef.current?.focus();
-      wasOpen.current = false;
-    }
-  }, [open, returnFocusRef]);
+    if (!visible) return;
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    closeButtonRef.current!.focus();
+    return () => {
+      dialog.close();
+      restoreFocus();
+    };
+  }, [visible]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, open]);
-
-  if (!open || offerId === null) return null;
+  if (!visible) return null;
 
   const detail = detailQuery.data;
   const showStaleDetail = detail !== undefined && detail.id !== offerId;
 
   return (
-    <div className="offer-detail-overlay" data-testid="offer-detail-overlay">
-      <button
-        className="offer-detail-scrim"
-        type="button"
-        aria-label={t("detailClose")}
-        aria-hidden="true"
-        tabIndex={-1}
-        onClick={onClose}
-      />
-      <div
-        className="offer-detail-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
+    <dialog
+      ref={dialogRef}
+      className="offer-detail-overlay"
+      data-testid="offer-detail-overlay"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="offer-detail-drawer">
         <header className="offer-detail-header">
           <div>
             <p className="eyebrow">{t("detailEyebrow")}</p>
@@ -88,7 +80,8 @@ export function OfferDetailDrawer({
             </h2>
           </div>
           <button ref={closeButtonRef} type="button" onClick={onClose}>
-            {t("detailClose")}
+            <span className="sr-only">{t("detailClose")}</span>
+            <Icon name="close" />
           </button>
         </header>
 
@@ -123,6 +116,13 @@ export function OfferDetailDrawer({
           />
         ) : null}
       </div>
-    </div>
+      <button
+        type="button"
+        className="offer-detail-scrim"
+        aria-hidden="true"
+        tabIndex={-1}
+        onClick={onClose}
+      />
+    </dialog>
   );
 }

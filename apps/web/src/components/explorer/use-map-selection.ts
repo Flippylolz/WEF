@@ -27,23 +27,29 @@ export function useMapSelection(
     string | null
   >(null);
   const resultsPanelRef = useRef<HTMLElement | null>(null);
-  const resultsScrollRef = useRef<number>(0);
-  const resultsTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const resultsRestorationNonce = selectedId === null ? 1 : 0;
+  const resultsScrollRef = useRef<number | null>(null);
+  const resultsTriggerId = useRef<string | null>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (selectedId !== null) return;
-    if (resultsScrollRef.current === 0 && resultsTriggerRef.current === null) {
+    if (selectedId !== null) {
+      backButtonRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (resultsScrollRef.current === null) {
       return;
     }
     const panel = resultsPanelRef.current;
     if (panel !== null) {
       panel.scrollTop = resultsScrollRef.current;
     }
-    resultsTriggerRef.current?.focus();
-    resultsScrollRef.current = 0;
-    resultsTriggerRef.current = null;
-    // The nonce marks the transition back into the results list.
-  }, [resultsRestorationNonce, selectedId]);
+    // React remounts the results. Look up the replacement, not the detached node.
+    const trigger =
+      resultsTriggerId.current &&
+      document.getElementById(resultsTriggerId.current);
+    (trigger || panel)?.focus({ preventScroll: true });
+    resultsScrollRef.current = null;
+    resultsTriggerId.current = null;
+  }, [selectedId]);
   const panelOpen = isMobile ? mobilePanelMode !== "map" : sidebarOpen;
 
   function openMobileSheet() {
@@ -75,8 +81,7 @@ export function useMapSelection(
       onAnnounceSelection(currentFeature.properties.display_name);
     }
     if (selectedId === null) {
-      resultsScrollRef.current =
-        resultsPanelRef.current?.scrollTop ?? resultsScrollRef.current;
+      resultsScrollRef.current = resultsPanelRef.current?.scrollTop ?? 0;
     }
     setSelectedId(locationId);
     setSelectedOfferId(null);
@@ -89,7 +94,7 @@ export function useMapSelection(
   }
 
   function selectListing(listing: ViewportListing, trigger: HTMLButtonElement) {
-    resultsTriggerRef.current = trigger;
+    resultsTriggerId.current = trigger.id;
     setSelectedListingId(listing.id);
     setFocusTarget({
       longitude: listing.location.geometry.coordinates[0],
@@ -147,6 +152,7 @@ export function useMapSelection(
     highlightedLocationId,
     setHighlightedLocationId,
     resultsPanelRef,
+    backButtonRef,
     panelOpen,
     openMobileSheet,
     openMobileFullList,

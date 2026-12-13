@@ -297,7 +297,7 @@ test("real detail, media gallery and keyboard return focus", async ({
   await images.first().click();
   const gallery = page.getByRole("dialog", { name: "Offer media viewer" });
   await expect(
-    gallery.getByRole("button", { name: "Close offer detail", exact: true }),
+    gallery.getByRole("button", { name: "Close media viewer", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(gallery.getByText("2 of 2", { exact: true })).toBeVisible();
@@ -309,10 +309,14 @@ test("real detail, media gallery and keyboard return focus", async ({
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(
-    gallery.getByRole("button", { name: "Close offer detail", exact: true }),
+    gallery.getByRole("button", { name: "Close media viewer", exact: true }),
   ).toBeFocused();
   await audit(page);
   await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open media item 1" }),
+  ).toBeFocused();
   await page
     .getByRole("button", { name: "Close offer detail", exact: true })
     .click();

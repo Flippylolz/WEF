@@ -38,7 +38,7 @@ describe("account-modal credentials", () => {
       />,
     );
     expect((await axe(container)).violations).toHaveLength(0);
-    screen.getByLabelText("usernameLabel").focus();
+    expect(screen.getByLabelText("usernameLabel")).toHaveFocus();
     await user.keyboard("warsaw{Tab}longenough123{Enter}");
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(account));
   });
@@ -295,5 +295,35 @@ describe("account-modal credentials", () => {
     fireEvent(screen.getByRole("dialog"), event);
     expect(event.defaultPrevented).toBe(true);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("dismisses on a backdrop tap, keeps drags inside, and clears credentials on close", async () => {
+    const user = userEvent.setup();
+    const props = {
+      account: null,
+      initialMode: "login" as const,
+      onClose: vi.fn(),
+      onAuthenticated: vi.fn(),
+      onLoggedOut: vi.fn(),
+    };
+    const { rerender } = render(<AccountModal {...props} open />);
+    const dialog = screen.getByRole("dialog");
+    const password = screen.getByLabelText("passwordLabel");
+    await user.type(password, "temporary");
+    fireEvent.pointerDown(password);
+    fireEvent.click(dialog);
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    await user.click(dialog);
+    rerender(<AccountModal {...props} open={false} />);
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(dialog).not.toHaveAttribute("open");
+    expect(password).not.toBeInTheDocument();
+
+    rerender(<AccountModal {...props} open />);
+    expect(screen.getByLabelText("passwordLabel")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "close" }));
+    rerender(<AccountModal {...props} open={false} />);
+    expect(props.onClose).toHaveBeenCalledTimes(2);
   });
 });

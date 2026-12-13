@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useMemo, useState, type ReactNode } from "react";
 
+import { Icon } from "./explorer/icons";
 import type { FilterFacets } from "@/lib/catalog-api";
 import type {
   ContentType,
@@ -18,6 +19,7 @@ type MapFilterControlsProps = {
   state: MapSearchState;
   onApply: (state: MapSearchState) => void;
   onClear: () => void;
+  onDismiss?: () => void;
 };
 
 export function MapFilterControls({
@@ -27,6 +29,7 @@ export function MapFilterControls({
   state,
   onApply,
   onClear,
+  onDismiss,
 }: MapFilterControlsProps) {
   const t = useTranslations("map");
   const [draft, setDraft] = useState(state);
@@ -71,6 +74,16 @@ export function MapFilterControls({
       }}
     >
       <div className="filter-heading">
+        {onDismiss ? (
+          <button
+            className="filters-close"
+            type="button"
+            aria-label={t("closeFilters")}
+            onClick={onDismiss}
+          >
+            <Icon name="close" />
+          </button>
+        ) : null}
         <h2 id="filter-panel-title">{t("filtersTitle")}</h2>
         <div className="filter-actions">
           <button className="button-secondary" type="button" onClick={onClear}>

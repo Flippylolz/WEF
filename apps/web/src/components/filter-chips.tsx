@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Icon } from "./explorer/icons";
 import { formatDistrict } from "@/components/map-filter-controls";
 
 import type { QuickFilterPreset } from "@/lib/catalog-api";
@@ -226,6 +227,7 @@ export function AppliedFilterChips({
   onOpenFilters,
 }: AppliedFilterChipsProps) {
   const t = useTranslations("map");
+  const applied = collectChips(state, quickFilters, t);
   const lastVisitSelected =
     lastVisitAt !== null &&
     lastVisitAt !== undefined &&
@@ -250,6 +252,7 @@ export function AppliedFilterChips({
                 aria-pressed={selected}
                 onClick={() => onToggleQuickFilter(selected ? null : preset.id)}
               >
+                <Icon name="clock" />
                 {t(preset.label_key)}
               </button>
             );
@@ -274,47 +277,50 @@ export function AppliedFilterChips({
                 onToggleLastVisit(lastVisitSelected ? null : lastVisitAt)
               }
             >
+              <Icon name="history" />
               {t("quickFilter.since_last_visit")}
             </button>
           ) : null}
         </div>
       ) : null}
-      <div className="filter-chip-row">
-        <button
-          type="button"
-          className="filter-chip"
-          aria-haspopup="dialog"
-          onClick={onOpenFilters}
-        >
-          {t("moreFilters")}
-        </button>
-        {collectChips(state, quickFilters, t).map((chip) => (
-          <span key={chip.group} className="filter-chip filter-chip-applied">
-            {chip.value ? (
-              <>
+      {applied.length > 0 ? (
+        <div className="filter-chip-row">
+          <button
+            type="button"
+            className="filter-chip"
+            aria-haspopup="dialog"
+            onClick={onOpenFilters}
+          >
+            {t("moreFilters")}
+          </button>
+          {applied.map((chip) => (
+            <span key={chip.group} className="filter-chip filter-chip-applied">
+              {chip.value ? (
+                <>
+                  <span>{chip.label}</span>
+                  <span className="chip-value">{chip.value}</span>
+                </>
+              ) : (
                 <span>{chip.label}</span>
-                <span className="chip-value">{chip.value}</span>
-              </>
-            ) : (
-              <span>{chip.label}</span>
-            )}
-            <button
-              type="button"
-              className="filter-chip-remove"
-              aria-label={t("chipRemove", { label: chip.label })}
-              onClick={() => {
-                if (chip.group === "quickFilter") {
-                  onToggleQuickFilter(null);
-                } else {
-                  onRemoveGroup(chip.group);
-                }
-              }}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-      </div>
+              )}
+              <button
+                type="button"
+                className="filter-chip-remove"
+                aria-label={t("chipRemove", { label: chip.label })}
+                onClick={() => {
+                  if (chip.group === "quickFilter") {
+                    onToggleQuickFilter(null);
+                  } else {
+                    onRemoveGroup(chip.group);
+                  }
+                }}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

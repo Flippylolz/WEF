@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { formatArea, formatPrice, formatRooms } from "@/lib/offer-presentation";
 
+import { Icon } from "./explorer/icons";
 import { LocationAccuracy } from "@/components/location-accuracy";
 import type { ViewportListing, UnmappedListing } from "@/lib/catalog-api";
 
@@ -55,6 +56,7 @@ export function ListingCard<T extends CatalogListing>({
         <button
           className={`listing-card${highlighted ? " listing-card-highlighted" : ""}`}
           type="button"
+          id={`listing-${listing.id}`}
           ref={(node) => onMount?.(listing.id, node)}
           aria-pressed={selected}
           onClick={(event) => onSelect(listing, event.currentTarget)}
@@ -65,43 +67,55 @@ export function ListingCard<T extends CatalogListing>({
         >
           <span className="listing-card-heading">
             <strong>{location.display_name}</strong>
+            <Icon name="right" />
+          </span>
+          {location.display_name !== location.display_address ? (
+            <span className="listing-card-address">
+              <Icon name="pin" />
+              {location.display_address}
+            </span>
+          ) : null}
+          {price ? (
+            <strong className="listing-card-price">{price}</strong>
+          ) : null}
+          <span className="listing-card-meta">
+            {area ? (
+              <span>
+                <Icon name="area" />
+                {area}
+              </span>
+            ) : null}
+            {rooms ? (
+              <span>
+                <Icon name="rooms" />
+                {rooms === "1"
+                  ? t("listingRoom", { rooms })
+                  : t("listingRooms", { rooms })}
+              </span>
+            ) : null}
+            <span>{t(`propertyType.${listing.property_type}`)}</span>
+          </span>
+          <span className="listing-categories">
+            <span>{t(`marketType.${listing.market_type}`)}</span>
+            <span>{t(`contentType.${listing.content_type}`)}</span>
+            {listing.data_confidence === "partial" ? (
+              <span>{t("partialData")}</span>
+            ) : null}
+            {listing.data_origin === "ai_assisted" ? (
+              <span>{t("aiAssistedData")}</span>
+            ) : null}
+          </span>
+          <span className="listing-card-footer">
+            <LocationAccuracy
+              accuracy={location.location_accuracy}
+              confidence={location.confidence}
+            />
             <time dateTime={listing.published_at}>
               {t("publishedOn", {
                 date: dateFormatter.format(new Date(listing.published_at)),
               })}
             </time>
           </span>
-          <small className="listing-card-address">
-            {location.display_address}
-          </small>
-          <span className="listing-card-meta">
-            {price ? (
-              <strong className="listing-card-price">{price}</strong>
-            ) : null}
-            {area ? <span>{area}</span> : null}
-            {rooms ? (
-              <span>
-                {rooms === "1"
-                  ? t("listingRoom", { rooms })
-                  : t("listingRooms", { rooms })}
-              </span>
-            ) : null}
-            <span>{t(`marketType.${listing.market_type}`)}</span>
-            <span>{t(`contentType.${listing.content_type}`)}</span>
-            <span>{t(`propertyType.${listing.property_type}`)}</span>
-          </span>
-          <LocationAccuracy
-            accuracy={location.location_accuracy}
-            confidence={location.confidence}
-          />
-          {listing.data_confidence === "partial" ? (
-            <span className="listing-card-partial">{t("partialData")}</span>
-          ) : null}
-          {listing.data_origin === "ai_assisted" ? (
-            <span className="listing-card-ai-assisted">
-              {t("aiAssistedData")}
-            </span>
-          ) : null}
         </button>
         {showStar ? (
           <button

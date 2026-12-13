@@ -45,11 +45,11 @@ Documentation, styles, images and JSON data do not match the executable TypeScri
 source inventory. They remain subject to their relevant link, formatting, build,
 contract and browser checks; unit coverage does not measure them.
 
-Four inline V8 exceptions retain defenses without manufacturing tests that violate
+Three inline V8 exceptions retain defenses without manufacturing tests that violate
 React's lifecycle:
 
-- `account-modal.tsx` and `favorites-panel.tsx`: the null-ref return in effects for
-  unconditional dialog elements. React assigns their refs before running effects.
+- `account-modal.tsx` has the null-ref return for the shared account and
+  favorites dialog. React assigns its ref before running the effect.
 - `map-explorer.tsx`: the same null-ref return for its unconditional filter dialog.
 - `map-explorer.tsx`: the initial authentication-opener no-op. It has no behavior;
   the toolbar effect registers the real opener, whose interactions are tested.

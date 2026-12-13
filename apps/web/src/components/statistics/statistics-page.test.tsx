@@ -182,7 +182,7 @@ describe("catalog statistics", () => {
     await open();
     const room = () => screen.getByRole("checkbox", { name: "roomOption:2" });
     await user.click(room());
-    await user.click(screen.getByText("cancel"));
+    await user.click(screen.getByRole("button", { name: "closeFilters" }));
     expect(navigation.search).toBe("");
     await open();
     expect(room()).not.toBeChecked();

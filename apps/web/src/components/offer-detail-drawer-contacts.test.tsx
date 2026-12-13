@@ -86,7 +86,22 @@ describe("offer-detail-drawer contacts", () => {
         contacts: [
           {
             kind: "phone",
-            value: "+48111222333",
+            value: "+48 (111) 222-333",
+            masked_value: "+48***333",
+          },
+          {
+            kind: "telegram",
+            value: "@test_handle",
+            masked_value: "@te••••••",
+          },
+          {
+            kind: "telegram",
+            value: "@test_handle/other",
+            masked_value: "@te••••••",
+          },
+          {
+            kind: "phone",
+            value: "+48***333",
             masked_value: "+48***333",
           },
         ],
@@ -98,13 +113,23 @@ describe("offer-detail-drawer contacts", () => {
       await screen.findByRole("button", { name: "detailRevealContacts" }),
     ).toBeInTheDocument();
     expect(contactsApi.revealOfferContacts).not.toHaveBeenCalled();
-    expect(screen.queryByText("+48111222333")).not.toBeInTheDocument();
+    expect(screen.queryByText("+48 (111) 222-333")).not.toBeInTheDocument();
+    expect(screen.queryByText("@test_handle")).not.toBeInTheDocument();
 
     await userEvent.click(
       screen.getByRole("button", { name: "detailRevealContacts" }),
     );
 
-    expect(await screen.findByText("+48111222333")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "+48 (111) 222-333" }),
+    ).toHaveAttribute("href", "tel:+48111222333");
+    const handle = screen.getByRole("link", { name: "@test_handle" });
+    expect(handle).toHaveAttribute("href", "https://t.me/test_handle");
+    expect(handle).toHaveAttribute("target", "_blank");
+    expect(handle).toHaveAttribute("rel", "noopener noreferrer");
+    expect(handle).toHaveAccessibleDescription("opensInNewTab");
+    expect(screen.getByText("@test_handle/other").closest("a")).toBeNull();
+    expect(screen.getByText("+48***333").closest("a")).toBeNull();
     expect(contactsApi.revealOfferContacts).toHaveBeenCalledWith(detail.id);
   });
 

@@ -1,6 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import type { Account } from "@/lib/auth-api";
 import {
   ChangePasswordPanel,
@@ -33,7 +33,6 @@ export function AccountModal({
   onNotice,
 }: AccountModalProps) {
   const t = useTranslations("auth");
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const forcedChange = Boolean(account?.must_change_password);
   const mode: AccountModalMode = (() => {
     if (!account) {
@@ -44,14 +43,6 @@ export function AccountModal({
     }
     return "account";
   })();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    /* v8 ignore if -- React assigns this unconditional dialog ref before effects. */
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
 
   const title =
     mode === "password"
@@ -65,57 +56,112 @@ export function AccountModal({
           : t("loginTitle");
 
   return (
+    <AccountDialog
+      className="account-modal"
+      open={open}
+      onClose={onClose}
+      title={title}
+      eyebrow={t("eyebrow")}
+      closeLabel={t("close")}
+    >
+      {notice ? (
+        <p className="account-modal-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      {mode === "password" && account ? (
+        <ChangePasswordPanel
+          forced={forcedChange}
+          onLoggedOut={onLoggedOut}
+          onClose={onClose}
+          onNotice={onNotice}
+        />
+      ) : mode === "account" && account ? (
+        <SignedInPanel
+          account={account}
+          onLoggedOut={onLoggedOut}
+          onClose={onClose}
+          onNotice={onNotice}
+        />
+      ) : mode === "register" ? (
+        <RegisterPanel onAuthenticated={onAuthenticated} />
+      ) : (
+        <LoginPanel onAuthenticated={onAuthenticated} />
+      )}
+    </AccountDialog>
+  );
+}
+
+type AccountDialogProps = {
+  className: string;
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  eyebrow: string;
+  closeLabel: string;
+  children: ReactNode;
+};
+
+export function AccountDialog({
+  className,
+  open,
+  onClose,
+  title,
+  eyebrow,
+  closeLabel,
+  children,
+}: AccountDialogProps) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropPressed = useRef(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    /* v8 ignore if -- React assigns this unconditional dialog ref before effects. */
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector("input")?.focus();
+    }
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
     <dialog
       ref={dialogRef}
-      className="account-modal"
-      aria-labelledby="account-modal-title"
+      className={className}
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         onClose();
       }}
-      onClose={onClose}
+      onPointerDown={(event) => {
+        backdropPressed.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        // Selecting text and releasing outside the panel is not a backdrop tap.
+        if (backdropPressed.current && event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
     >
       <div className="account-modal-panel">
         <header className="account-modal-header">
           <div>
-            <p className="eyebrow">{t("eyebrow")}</p>
-            <h2 id="account-modal-title">{title}</h2>
+            <p className="eyebrow">{eyebrow}</p>
+            <h2 id={titleId}>{title}</h2>
           </div>
           <button
             className="account-modal-close"
             type="button"
-            aria-label={t("close")}
+            aria-label={closeLabel}
             onClick={onClose}
           >
             ×
           </button>
         </header>
-
-        {notice ? (
-          <p className="account-modal-notice" role="status">
-            {notice}
-          </p>
-        ) : null}
-
-        {mode === "password" && account ? (
-          <ChangePasswordPanel
-            forced={forcedChange}
-            onLoggedOut={onLoggedOut}
-            onClose={onClose}
-            onNotice={onNotice}
-          />
-        ) : mode === "account" && account ? (
-          <SignedInPanel
-            account={account}
-            onLoggedOut={onLoggedOut}
-            onClose={onClose}
-            onNotice={onNotice}
-          />
-        ) : mode === "register" ? (
-          <RegisterPanel onAuthenticated={onAuthenticated} />
-        ) : (
-          <LoginPanel onAuthenticated={onAuthenticated} />
-        )}
+        {open ? children : null}
       </div>
     </dialog>
   );

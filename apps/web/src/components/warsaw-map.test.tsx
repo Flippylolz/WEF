@@ -58,6 +58,9 @@ vi.mock("react-map-gl/maplibre", () => ({
       onIdle,
       onData,
       onMoveStart,
+      onMouseEnter,
+      onMouseLeave,
+      cursor,
       onMoveEnd,
       onError,
       trackResize,
@@ -68,6 +71,9 @@ vi.mock("react-map-gl/maplibre", () => ({
       onIdle: () => void;
       onData: () => void;
       onMoveStart: () => void;
+      onMouseEnter: () => void;
+      onMouseLeave: () => void;
+      cursor: string;
       onMoveEnd: (event: object) => void;
       onError: () => void;
       trackResize?: boolean;
@@ -107,7 +113,13 @@ vi.mock("react-map-gl/maplibre", () => ({
         : null,
     );
     return (
-      <div data-testid="map-component" data-track-resize={trackResize}>
+      <div
+        data-testid="map-component"
+        data-track-resize={trackResize}
+        data-cursor={cursor}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+      >
         <button type="button" onClick={onIdle}>
           simulated-map-idle
         </button>
@@ -290,6 +302,11 @@ describe("WarsawMap", () => {
       />,
     );
 
+    const map = screen.getByTestId("map-component");
+    await user.hover(map);
+    expect(map).toHaveAttribute("data-cursor", "pointer");
+    await user.unhover(map);
+    expect(map).toHaveAttribute("data-cursor", "grab");
     expect(screen.getByRole("status")).toHaveTextContent(
       "Loading interactive map",
     );

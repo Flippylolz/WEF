@@ -4,7 +4,10 @@
 
 ### P-001: Map and grouped pins
 
-- Open centered on Warsaw with a sensible city-wide zoom.
+- The default and reset views frame all 18 Warsaw district boundaries with
+  screen padding. A shared viewport takes precedence over that initial view.
+- The map key distinguishes solid building markers from outlined approximate
+  locations. The listing text also states location precision and any uncertainty.
 - Show one pin per normalized location/development that has valid coordinates and at least one offer matching the current filters.
 - Cluster pins at lower zoom levels.
 - Selecting a cluster zooms to its members.
@@ -28,7 +31,10 @@ Each offer summary should show fields only when they were parsed with sufficient
 - Source text excerpt.
 - Photo thumbnail and media count.
 
-Selecting an offer opens its full detail, public masked source text, complete media gallery, extraction caveats, and source action.
+Selecting an offer anywhere on its summary opens a modal detail drawer. The
+gallery, publication date and prices come first. The drawer also includes public
+masked source text, source actions, contact controls and expandable field
+confidence and publication history. Closing it returns focus to the offer.
 
 The date label must say `Published` or an equivalent localized phrase. The interface must not label imported records as `Available`, `For sale now`, or `Active` without a future authoritative status.
 
@@ -52,6 +58,9 @@ Filter semantics:
 - The selected location drawer shows matching offers first and clearly states when additional non-matching related posts exist.
 - `Clear filters` restores the default city view and both content types.
 - Filter state is encoded in the URL so the view is reloadable and shareable.
+- On the map and statistics pages, closing the filter form by its close button,
+  Escape or the backdrop discards draft edits. Apply commits the draft. The
+  actions stay reachable while scrolling a long list of filter choices.
 
 ### P-004: Map/list coordination
 
@@ -59,6 +68,8 @@ Filter semantics:
 - Warsaw's 18 districts have clear labeled boundaries below the offer pins.
 - Mobile prioritizes the map and opens results as a bottom sheet, with a control to switch to a full list.
 - Hovering or focusing a result highlights its pin where pointer/keyboard behavior supports it.
+- Back to results restores the list position and focuses the listing when it
+  still matches. Mobile visitors can switch between the sheet, full list and map.
 - Changing the viewport refreshes results for that bounding box after a short debounce.
 - The interface shows loading, empty, degraded-map, and API-error states without losing filter selections.
 
@@ -67,6 +78,9 @@ Filter semantics:
 - Display optimized thumbnails first and load full images on demand.
 - Preserve source aspect ratio.
 - Provide keyboard-operable next/previous/close controls and useful alternative text based on known offer/location data.
+- Arrow keys and horizontal swipes navigate photos. The close button, Escape
+  and tapping outside the media dismiss the viewer alone and restore focus to
+  the thumbnail. Native video controls retain their own seeking shortcuts.
 - Video support may use the browser's native controls when a supported source is present.
 - A missing file produces a placeholder and a logged diagnostic, not a broken layout.
 
@@ -75,6 +89,9 @@ Filter semantics:
 - Store the source channel identity and message ID independently of the rendered URL.
 - Show `Open in Telegram` only when the system can construct or store a verified link.
 - Open external links in a new tab with safe external-link attributes.
+- In the public description, link explicit HTTPS and www. addresses, preserving
+  surrounding punctuation and line breaks. Masked addresses, credentials and
+  unverified Telegram addresses stay plain text.
 - If no verified public link exists, show the source publication date and message ID without a dead link.
 - Link behavior must work for both imported history and future live messages.
 
@@ -91,6 +108,9 @@ Filter semantics:
 - Provide in-house username/password registration, login/logout, password change, and session management as defined in [Authentication, administration, and contact reveal](../security/AUTH_ADMIN_CONTACTS.md); email and self-service recovery are out of scope.
 - Public responses mask phone numbers and Telegram contact handles server-side.
 - Clicking `Reveal contact` while anonymous opens sign-in/register and returns to the selected offer.
+- Closing sign-in leaves the offer open. After an authorized reveal, well-formed
+  phone numbers can be dialed and Telegram handles open in Telegram. Unrecognized
+  contact formats remain readable as text.
 - Only an active logged-in user who is not awaiting a forced password change may reveal contacts through the separate backend endpoint.
 - Every allowed/denied reveal is rate-limited and audited against the signed-in user without logging the contact value.
 - An owner-only Starlette Admin console can disable/reactivate users, revoke sessions, force password reset, and inspect reveal audits through audited backend interactors.

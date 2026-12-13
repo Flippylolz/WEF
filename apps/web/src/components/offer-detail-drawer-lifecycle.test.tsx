@@ -6,9 +6,7 @@ import {
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { render, screen, waitFor } from "@testing-library/react";
-
-import userEvent from "@testing-library/user-event";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { useState } from "react";
 
@@ -86,7 +84,11 @@ describe("offer-detail-drawer lifecycle", () => {
     }
 
     render(<ClosableDrawer />);
-    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "detailClose" })).toHaveFocus();
+    fireEvent(
+      screen.getByRole("dialog"),
+      new Event("cancel", { cancelable: true }),
+    );
     await waitFor(() =>
       expect(
         screen.queryByTestId("offer-detail-overlay"),
