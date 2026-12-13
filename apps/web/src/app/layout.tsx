@@ -9,6 +9,7 @@ import { WebVitalsReporter } from "@/components/web-vitals-reporter";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 import "./gallery.css";
+import "./comparison.css";
 
 export const metadata: Metadata = {
   title: {

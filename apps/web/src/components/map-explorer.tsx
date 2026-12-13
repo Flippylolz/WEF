@@ -10,6 +10,10 @@ import {
 import { Icon, Wordmark } from "@/components/explorer/icons";
 import { MapFilterControls } from "@/components/map-filter-controls";
 import { UnmappedListings } from "@/components/explorer/unmapped-listings";
+import {
+  CompareToggle,
+  OfferComparison,
+} from "@/components/explorer/offer-comparison";
 import { ListingCard } from "@/components/listing-card";
 import { LiveAnnouncement } from "@/components/live-announcement";
 import { UserToolbar, type AuthOpener } from "@/components/user-toolbar";
@@ -115,6 +119,7 @@ export function MapExplorer() {
     }
   }, [panelOpen, mobilePanelMode]);
   const [mapFailed, setMapFailed] = useState(false);
+  const [compared, setCompared] = useState<typeof effectiveListings>([]);
   const [liveAnnouncement, setLiveAnnouncement] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -288,6 +293,16 @@ export function MapExplorer() {
                 {t("backToResults")}
               </button>
             )}
+            {panelOpen && selectedId === null && compared.length > 0 ? (
+              <OfferComparison
+                items={compared}
+                onChange={setCompared}
+                onClear={() => {
+                  setCompared([]);
+                  resultsPanelRef.current!.focus({ preventScroll: true });
+                }}
+              />
+            ) : null}
             {isMobile ? null : (
               <button
                 className="sidebar-toggle"
@@ -380,7 +395,13 @@ export function MapExplorer() {
                         onSelect={selectListing}
                         onHighlight={setHighlightedLocationId}
                         onToggleStar={toggleFavorite}
-                      />
+                      >
+                        <CompareToggle
+                          listing={listing}
+                          items={compared}
+                          onChange={setCompared}
+                        />
+                      </ListingCard>
                     ))}
                   </ul>
                   {listingsQuery.hasNextPage ? (
