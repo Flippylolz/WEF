@@ -63,7 +63,9 @@ OpenFreeMap, Geoapify, Telegram, and GitHub are external dependencies, not conta
 - `next-intl` with English keys for interface copy and locale-aware display formatting.
 - URL search parameters as the source of truth for user-selected filters.
 - Tailwind CSS with accessible Radix primitives and selectively generated shadcn components.
-- Zod/React Hook Form for immediate form usability; backend validation remains authoritative.
+- Account forms use React Hook Form and the tree-shakable `zod/mini` export
+  from the existing Zod dependency. The client provides immediate feedback
+  and the backend remains authoritative for validation.
 
 Avoid a global client-state library initially. Local component state, URL state, and TanStack Query cover the MVP.
 

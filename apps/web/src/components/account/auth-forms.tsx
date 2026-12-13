@@ -2,7 +2,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   changePassword,
   loginAccount,
@@ -14,29 +14,30 @@ import { Field, fieldError } from "./field";
 
 const usernameSchema = z
   .string()
-  .trim()
-  .min(3, "usernameMin")
-  .max(64, "usernameMax")
-  .regex(/^[A-Za-z0-9_-]+$/, "usernamePattern");
+  .check(
+    z.trim(),
+    z.minLength(3, "usernameMin"),
+    z.maxLength(64, "usernameMax"),
+    z.regex(/^[A-Za-z0-9_-]+$/, "usernamePattern"),
+  );
 
 const passwordSchema = z
   .string()
-  .min(10, "passwordMin")
-  .max(256, "passwordMax");
+  .check(z.minLength(10, "passwordMin"), z.maxLength(256, "passwordMax"));
 
 const loginSchema = z.object({
   username: usernameSchema,
   password: passwordSchema,
 });
 
-const registerSchema = loginSchema
-  .extend({
-    confirmPassword: passwordSchema,
-  })
-  .refine((values) => values.password === values.confirmPassword, {
-    message: "passwordMismatch",
-    path: ["confirmPassword"],
-  });
+const registerSchema = z
+  .extend(loginSchema, { confirmPassword: passwordSchema })
+  .check(
+    z.refine((values) => values.password === values.confirmPassword, {
+      error: "passwordMismatch",
+      path: ["confirmPassword"],
+    }),
+  );
 
 const changePasswordSchema = z
   .object({
@@ -44,10 +45,12 @@ const changePasswordSchema = z
     newPassword: passwordSchema,
     confirmNewPassword: passwordSchema,
   })
-  .refine((values) => values.newPassword === values.confirmNewPassword, {
-    message: "passwordMismatch",
-    path: ["confirmNewPassword"],
-  });
+  .check(
+    z.refine((values) => values.newPassword === values.confirmNewPassword, {
+      error: "passwordMismatch",
+      path: ["confirmNewPassword"],
+    }),
+  );
 
 type LoginValues = z.infer<typeof loginSchema>;
 type RegisterValues = z.infer<typeof registerSchema>;

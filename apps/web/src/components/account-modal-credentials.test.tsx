@@ -60,6 +60,36 @@ describe("account-modal credentials", () => {
     expect(await screen.findByText("usernameMin")).toBeInTheDocument();
   });
 
+  it.each([
+    [" ab ", "abcdefghij", "usernameMin"],
+    ["abc", "a".repeat(9), "passwordMin"],
+  ])(
+    "checks login lengths after trimming only the username (case %#)",
+    async (username, password, error) => {
+      render(
+        <AccountModal
+          open
+          account={null}
+          initialMode="login"
+          onClose={vi.fn()}
+          onAuthenticated={vi.fn()}
+          onLoggedOut={vi.fn()}
+        />,
+      );
+      fireEvent.change(screen.getByLabelText("usernameLabel"), {
+        target: { value: username },
+      });
+      fireEvent.change(screen.getByLabelText("passwordLabel"), {
+        target: { value: password },
+      });
+      await userEvent.click(
+        screen.getByRole("button", { name: "loginAction" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(error);
+      expect(loginAccount).not.toHaveBeenCalled();
+    },
+  );
+
   it("logs in and reports authenticated account", async () => {
     const user = userEvent.setup();
     const onAuthenticated = vi.fn();
@@ -79,11 +109,15 @@ describe("account-modal credentials", () => {
       />,
     );
 
-    await user.type(screen.getByLabelText("usernameLabel"), "warsaw");
-    await user.type(screen.getByLabelText("passwordLabel"), "longenough123");
+    await user.type(screen.getByLabelText("usernameLabel"), "  warsaw  ");
+    await user.type(screen.getByLabelText("passwordLabel"), "   secret   ");
     await user.click(screen.getByRole("button", { name: "loginAction" }));
 
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(account));
+    expect(loginAccount).toHaveBeenCalledWith({
+      username: "warsaw",
+      password: "   secret   ",
+    });
   });
 
   it("surfaces username and password field limits", async () => {
