@@ -68,7 +68,7 @@ describe("map-explorer selection", () => {
     const { queryClient } = renderExplorer();
     await screen.findByRole("button", { name: /Synthetic Central Residence/ });
     const offers = queryClient.getQueryCache().find({
-      queryKey: ["location-offers", null, "", catalogApi.DEFAULT_BBOX],
+      queryKey: ["location-offers", null, ""],
     });
     const detail = queryClient
       .getQueryCache()

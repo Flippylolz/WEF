@@ -47,6 +47,13 @@ const page: LocationOfferPage = {
   next_cursor: null,
 };
 const callbacks = () => ({ onOfferTrigger: vi.fn(), onSelectOffer: vi.fn() });
+const ready = {
+  status: "ready",
+  busy: false,
+  moreFailed: false,
+  refreshFailed: false,
+  loadMore: vi.fn(),
+} as const;
 
 it("prompts for a location before a selection or catalog response exists", () => {
   render(
@@ -69,7 +76,7 @@ it("shows loading even before the selected location has arrived", () => {
 it("renders failed selected-location requests with an optional retry", async () => {
   const onRetry = vi.fn();
   const props = {
-    feature,
+    feature: null,
     offers: { status: "error" } as const,
     ...callbacks(),
   };
@@ -90,7 +97,7 @@ it("shows empty results while a selected location waits or has no offers", () =>
   rerender(
     <OfferPanel
       {...props}
-      offers={{ status: "ready", data: { ...page, items: [] } }}
+      offers={{ ...ready, data: { ...page, items: [] } }}
     />,
   );
   expect(screen.getByText("offersEmpty")).toBeVisible();
@@ -101,7 +108,7 @@ it("uses response location details when the map no longer includes the selection
   render(
     <OfferPanel
       feature={null}
-      offers={{ status: "ready", data: page }}
+      offers={{ ...ready, data: page }}
       {...handlers}
     />,
   );
@@ -134,11 +141,7 @@ it("treats omitted additional prices and area endpoints as unknown", () => {
     }),
   ) as LocationOfferPage;
   render(
-    <OfferPanel
-      feature={null}
-      offers={{ status: "ready", data }}
-      {...callbacks()}
-    />,
+    <OfferPanel feature={null} offers={{ ...ready, data }} {...callbacks()} />,
   );
   expect(screen.getByText(/35.*m²/)).toBeVisible();
   expect(screen.queryByText("parkingPrice")).not.toBeInTheDocument();

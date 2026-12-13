@@ -1,6 +1,7 @@
 import { Icon } from "./icons";
 import { LocationAccuracy } from "@/components/location-accuracy";
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import type { LocationMapFeature, LocationOfferPage } from "@/lib/catalog-api";
 import {
   formatAdditionalPrice,
@@ -12,7 +13,14 @@ export type OfferState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error" }
-  | { status: "ready"; data: LocationOfferPage };
+  | {
+      status: "ready";
+      data: LocationOfferPage;
+      busy: boolean;
+      moreFailed: boolean;
+      refreshFailed: boolean;
+      loadMore: () => void;
+    };
 
 type OfferPanelProps = {
   feature: LocationMapFeature | null;
@@ -34,12 +42,7 @@ export function OfferPanel({
   onOfferTrigger,
 }: OfferPanelProps) {
   const t = useTranslations("map");
-  const location =
-    feature?.properties ??
-    (offers.status === "ready" ? offers.data.location : undefined);
-  if (!location && offers.status !== "loading") {
-    return <p className="offer-placeholder">{t("selectLocation")}</p>;
-  }
+  const focusIndex = useRef<number | null>(null);
   if (offers.status === "loading") {
     return (
       <p className="offer-placeholder" role="status">
@@ -59,6 +62,12 @@ export function OfferPanel({
       </div>
     );
   }
+  const location =
+    feature?.properties ??
+    (offers.status === "ready" ? offers.data.location : undefined);
+  if (!location) {
+    return <p className="offer-placeholder">{t("selectLocation")}</p>;
+  }
   if (offers.status !== "ready" || offers.data.items.length === 0) {
     return <p className="offer-placeholder">{t("offersEmpty")}</p>;
   }
@@ -68,7 +77,7 @@ export function OfferPanel({
       <div className="location-heading">
         <div>
           <p className="eyebrow">{t("selectedEyebrow")}</p>
-          <h3 id="offer-panel-title">{location?.display_name}</h3>
+          <h3 id="offer-panel-title">{location.display_name}</h3>
         </div>
         <span className="result-count">
           {t("offerCountSummary", {
@@ -77,13 +86,21 @@ export function OfferPanel({
           })}
         </span>
       </div>
-      <p className="offer-address">{location?.display_address}</p>
+      <p className="offer-address">{location.display_address}</p>
       <LocationAccuracy
-        accuracy={location?.location_accuracy}
-        confidence={location?.confidence}
+        accuracy={location.location_accuracy}
+        confidence={location.confidence}
       />
-      <ul className="offer-list">
-        {offers.data.items.map((offer) => {
+      {offers.refreshFailed ? (
+        <div role="alert" className="results-status state-error">
+          <p>{t("offersRefreshError")}</p>
+          <button type="button" disabled={offers.busy} onClick={onRetry}>
+            {t("retry")}
+          </button>
+        </div>
+      ) : null}
+      <ul className="offer-list" aria-busy={offers.busy}>
+        {offers.data.items.map((offer, index) => {
           const area = formatArea(
             offer.area_min_sqm ?? null,
             offer.area_max_sqm ?? null,
@@ -139,7 +156,21 @@ export function OfferPanel({
                 className="offer-detail-trigger"
                 aria-haspopup="dialog"
                 aria-label={t("viewOfferDetails", { name: offer.display_name })}
-                ref={(node) => onOfferTrigger(offer.id, node)}
+                ref={(node) => {
+                  onOfferTrigger(offer.id, node);
+                  if (!node || focusIndex.current === null) return;
+                  // A deleted offer can leave an empty final page.
+                  const target = offers.data.next_cursor
+                    ? focusIndex.current
+                    : Math.min(
+                        focusIndex.current,
+                        offers.data.items.length - 1,
+                      );
+                  if (index === target) {
+                    focusIndex.current = null;
+                    node.focus();
+                  }
+                }}
                 type="button"
                 onClick={(event) =>
                   onSelectOffer(
@@ -156,6 +187,39 @@ export function OfferPanel({
           );
         })}
       </ul>
+      {offers.moreFailed ? (
+        <p role="alert" className="results-status state-error">
+          {t("moreOffersError")}
+        </p>
+      ) : null}
+      {!offers.refreshFailed && offers.data.next_cursor ? (
+        <button
+          type="button"
+          className="load-more"
+          aria-disabled={offers.busy}
+          onBlur={() => {
+            focusIndex.current = null;
+          }}
+          onClick={(event) => {
+            if (offers.busy) return;
+            // Continue keyboard navigation where this button used to be.
+            if (document.activeElement === event.currentTarget) {
+              focusIndex.current = offers.data.items.length;
+            }
+            offers.loadMore();
+          }}
+        >
+          <Icon name="history" />
+          {offers.busy
+            ? t("loadingMore")
+            : offers.moreFailed
+              ? t("retry")
+              : t("loadMoreOffers", {
+                  count: offers.data.items.length,
+                  total: offers.data.total_count,
+                })}
+        </button>
+      ) : null}
     </section>
   );
 }

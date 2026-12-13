@@ -17,6 +17,13 @@
 
 ### P-002: Offer summaries and details
 
+The selected location lists 20 dated offers at a time. When the server returns
+a cursor, **Load more offers** shows progress and appends the next page in the
+server's matching-first order. A failed next page can be retried without losing
+earlier cards. Keyboard focus continues at the first new offer unless the
+visitor has already moved away. Changing filters or locations starts a
+separate list, so an old cursor cannot be applied to a different search.
+
 Each offer summary should show fields only when they were parsed with sufficient confidence:
 
 - Source publication date and time.

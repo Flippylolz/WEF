@@ -154,7 +154,9 @@ export async function fetchStatistics(
 
 export async function fetchLocationOffers(
   locationId: string,
-  query: MapLocationQuery = { bbox: DEFAULT_BBOX },
+  query: MapLocationQuery & Pick<LocationOffersQuery, "cursor"> = {
+    bbox: DEFAULT_BBOX,
+  },
   options: RequestOptions = {},
 ): Promise<ApiResult<LocationOfferPage>> {
   try {

@@ -20,12 +20,9 @@ import {
 } from "@/components/explorer/use-map-navigation";
 import { useMapCatalog } from "@/components/explorer/use-map-catalog";
 import { useMapSelection } from "@/components/explorer/use-map-selection";
-import { OfferPanel, type OfferState } from "@/components/explorer/offer-panel";
-import {
-  fetchLocationOffers,
-  fetchOfferDetail,
-  type LocationOfferPage,
-} from "@/lib/catalog-api";
+import { OfferPanel } from "@/components/explorer/offer-panel";
+import { useLocationOffers } from "@/components/explorer/use-location-offers";
+import { fetchOfferDetail } from "@/lib/catalog-api";
 import { DEFAULT_MAP_SEARCH_STATE } from "@/lib/map-search-params";
 import { useMediaQuery, usePrefersReducedMotion } from "@/lib/use-media-query";
 import { markOfferViewed } from "@/lib/view-history-api";
@@ -149,30 +146,11 @@ export function MapExplorer() {
     favoriteIds,
     toggleFavorite,
   } = useExplorerAccount();
-  const offersQuery = useQuery<LocationOfferPage>({
-    queryKey: [
-      "location-offers",
-      selectedId,
-      filtersOnlySearch,
-      searchState.bbox,
-    ],
-    enabled: selectedId !== null,
-    // Recentering can finish while the drawer is open. Keep the opener
-    // mounted during a viewport refresh, never across locations or filters.
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === selectedId &&
-      query.queryKey[2] === filtersOnlySearch
-        ? previous
-        : undefined,
-    queryFn: async ({ signal }) => {
-      if (selectedId === null) throw new Error("missing location");
-      const result = await fetchLocationOffers(selectedId, mapQueryParams, {
-        signal,
-      });
-      if (result.state === "error") throw new Error("offers");
-      return result.data;
-    },
-  });
+  const { offers, retryOffers } = useLocationOffers(
+    selectedId,
+    filtersOnlySearch,
+    mapQueryParams,
+  );
   const offerDetailQuery = useQuery({
     queryKey: ["offer-detail", selectedOfferId],
     enabled: selectedOfferId !== null,
@@ -213,14 +191,6 @@ export function MapExplorer() {
     void mapQuery.refetch();
   }
 
-  const offers: OfferState =
-    selectedId === null
-      ? { status: "idle" }
-      : offersQuery.isPending
-        ? { status: "loading" }
-        : offersQuery.isError || offersQuery.data === undefined
-          ? { status: "error" }
-          : { status: "ready", data: offersQuery.data };
   const map = mapQuery.data;
   const explorerClassName = [
     "map-explorer",
@@ -443,9 +413,10 @@ export function MapExplorer() {
               aria-label={t("locationsLabel")}
             >
               <OfferPanel
+                key={filtersOnlySearch}
                 feature={selectedFeature}
                 offers={offers}
-                onRetry={() => void offersQuery.refetch()}
+                onRetry={retryOffers}
                 onSelectOffer={selectOffer}
                 onOfferTrigger={registerOfferTrigger}
               />
