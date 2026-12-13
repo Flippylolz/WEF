@@ -48,7 +48,9 @@ it("retains the replacement opener when catalog refreshes during offer detail", 
     result.current.registerOfferTrigger("offer-1", null);
   });
   expect(result.current.offerTriggerRef.current).toBe(original);
+  document.body.append(replacement);
   act(() => result.current.registerOfferTrigger("offer-1", replacement));
   act(() => result.current.closeOfferDetail());
   expect(result.current.offerTriggerRef.current).toBe(replacement);
+  replacement.remove();
 });
