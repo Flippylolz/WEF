@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgis/postgis:18-3.6@sha256:e84455a058f60f06dd8c40e66a2c628b8fc113d9fca0896e1f308b25b897207f
+    image: postgis/postgis:18-3.7@sha256:7ef5be7f9886f2e5d47862ab9beb1f69e773e72d0148efaf77354784ed532142
     platform: linux/amd64
     environment:
       POSTGRES_DB: wef_e2e
@@ -64,7 +64,7 @@ services:
       api: {condition: service_healthy}
     networks: [e2e]
   edge:
-    image: caddy:2.11.8-alpine@sha256:f6228111e5fafa1a5238258d0858e103f10599b8d1659a146e7726681a002bb9
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     ports: ["127.0.0.1:${WEF_E2E_PORT:?}:8080"]
     volumes:
       - ../Caddyfile.local:/etc/caddy/Caddyfile:ro
